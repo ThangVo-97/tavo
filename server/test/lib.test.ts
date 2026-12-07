@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { findConflicts } from "../src/lib/conflicts.js";
+import { tripMoney } from "../src/lib/pnl.js";
+import { buildSeats, cellsProblem, PRESETS } from "../src/lib/seats.js";
+import { addDays, atVn, isoWeekday, monthRange, vnDate, vnTime } from "../src/lib/time.js";
+import { normalizePhone, personName } from "../src/lib/util.js";
+
+describe("sơ đồ ghế", () => {
+  it("mẫu có đúng số chỗ", () => {
+    const n = (k: keyof typeof PRESETS) => buildSeats(PRESETS[k].floors, PRESETS[k].cells()).length;
+    expect([n("sleeper40"), n("sleeper34"), n("limo22"), n("seat29"), n("seat45"), n("limo9")]).toEqual([40, 34, 22, 29, 45, 9]);
+  });
+  it("đánh mã theo tầng, một tầng không có chữ", () => {
+    expect(buildSeats(2, [{ floor: 2, row: 0, col: 0 }, { floor: 1, row: 0, col: 1 }, { floor: 1, row: 0, col: 0 }]).map((s) => s.code)).toEqual(["A01", "A02", "B01"]);
+    expect(buildSeats(1, [{ floor: 1, row: 0, col: 0 }]).map((s) => s.code)).toEqual(["01"]);
+  });
+  it("báo ô ngoài khung, trùng ô", () => {
+    expect(cellsProblem(1, 2, 2, [{ floor: 1, row: 2, col: 0 }])).toMatch(/ngoài khung/);
+    expect(cellsProblem(1, 2, 2, [{ floor: 1, row: 0, col: 0 }, { floor: 1, row: 0, col: 0 }])).toMatch(/trùng/);
+    expect(cellsProblem(1, 2, 2, [])).toMatch(/ít nhất/);
+  });
+});
+
+describe("giờ Việt Nam", () => {
+  it("chuyển ngày giờ", () => {
+    const d = atVn("2027-01-31", "23:30");
+    expect(d.toISOString()).toBe("2027-01-31T16:30:00.000Z");
+    expect(vnDate(d)).toBe("2027-01-31");
+    expect(vnTime(d)).toBe("23:30");
+    expect(addDays("2027-02-28", 1)).toBe("2027-03-01");
+    expect(isoWeekday("2027-01-31")).toBe(7);
+    expect(monthRange("2028-02")).toEqual(["2028-02-01", "2028-02-29"]);
+  });
+});
+
+describe("trùng lịch", () => {
+  const slot = (id: number, from: string, to: string, vehicleId: number | null, crewIds: number[]) => ({ id, departAt: new Date(from), arriveAt: new Date(to), vehicleId, crewIds, label: `#${id}` });
+  it("cùng xe chồng giờ, tính cả 30 phút quay đầu", () => {
+    const s = [slot(1, "2027-01-01T00:00Z", "2027-01-01T05:00Z", 7, []), slot(2, "2027-01-01T05:20Z", "2027-01-01T09:00Z", 7, [])];
+    const c = findConflicts(s, new Set([1, 2]), new Map(), new Map([[7, "51B"]]));
+    expect(c.get(1)).toEqual(["51B trùng giờ với chuyến #2"]);
+  });
+  it("không trùng khi đủ thời gian quay đầu; cùng tài xế thì báo", () => {
+    const s = [slot(1, "2027-01-01T00:00Z", "2027-01-01T05:00Z", 7, [3]), slot(2, "2027-01-01T05:30Z", "2027-01-01T09:00Z", 7, []), slot(3, "2027-01-01T04:00Z", "2027-01-01T06:00Z", 8, [3])];
+    const c = findConflicts(s, new Set([1, 2, 3]), new Map([[3, "Tài"]]), new Map());
+    expect(c.get(2)).toBeUndefined();
+    expect(c.get(3)).toEqual(["Tài trùng giờ với chuyến #1"]);
+  });
+});
+
+describe("khác", () => {
+  it("lãi lỗ chuyến", () => {
+    expect(tripMoney([{ paidAmount: 500, refunded: 100 }, { paidAmount: 300, refunded: 0 }], [50, 30], [{ amount: 200 }])).toEqual({ revenue: 700, crewPay: 80, expenses: 200, profit: 420 });
+  });
+  it("chuẩn hóa SĐT, tên", () => {
+    expect(normalizePhone("+84 912 345 678")).toBe("0912345678");
+    expect(normalizePhone("12345")).toBeNull();
+    expect(personName("  nguyễn  văn AN ")).toBe("Nguyễn Văn An");
+  });
+});

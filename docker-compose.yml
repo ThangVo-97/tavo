@@ -1,0 +1,17 @@
+name: tavo
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tavo
+      POSTGRES_PASSWORD: tavo
+      POSTGRES_DB: tavo
+    ports:
+      - "5436:5432"
+    volumes:
+      - tavo_pg:/var/lib/postgresql/data
+
+volumes:
+  tavo_pg:

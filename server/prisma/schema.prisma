@@ -1,0 +1,343 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Vai trò cố định. OWNER: chủ nhà xe, toàn quyền. DRIVER / ASSISTANT chỉ vào app tài xế.
+enum Role {
+  OWNER
+  DISPATCHER
+  AGENT
+  ACCOUNTANT
+  DRIVER
+  ASSISTANT
+}
+
+enum VehicleStatus {
+  ACTIVE
+  MAINTENANCE
+  RETIRED
+}
+
+enum TripStatus {
+  SCHEDULED
+  BOARDING
+  DEPARTED
+  ARRIVED
+  CANCELLED
+}
+
+enum CrewRole {
+  DRIVER
+  ASSISTANT
+}
+
+/// HOLD: khách đặt online, giữ chỗ có hạn (holdUntil). BOOKED: đã xác nhận, chưa thu tiền. PAID: đã thu đủ.
+enum BookingStatus {
+  HOLD
+  BOOKED
+  PAID
+  CANCELLED
+}
+
+enum Channel {
+  COUNTER
+  PHONE
+  ONLINE
+}
+
+enum PayMethod {
+  CASH
+  TRANSFER
+}
+
+enum ExpenseCategory {
+  FUEL
+  TOLL
+  MAINTENANCE
+  REPAIR
+  SALARY
+  PARKING
+  INSURANCE
+  OTHER
+}
+
+/// Một nhà xe (khách hàng thuê phần mềm).
+model Organization {
+  id              Int      @id @default(autoincrement())
+  name            String
+  phone           String?
+  address         String?
+  /// đường dẫn trang đặt vé online: /book/<publicSlug>
+  publicSlug      String   @unique
+  /// số phút giữ chỗ cho vé đặt online chưa xác nhận
+  holdMinutes     Int      @default(15)
+  bankBin         String?
+  bankAccount     String?
+  bankAccountName String?
+  createdAt       DateTime @default(now())
+
+  users     User[]
+  layouts   SeatLayout[]
+  vehicles  Vehicle[]
+  routes    Route[]
+  schedules Schedule[]
+  trips     Trip[]
+  bookings  Booking[]
+  expenses  Expense[]
+  logs      AuditLog[]
+}
+
+/// Nhân viên nhà xe, kể cả tài xế và phụ xe. Đăng nhập bằng SĐT + mật khẩu.
+model User {
+  id            Int       @id @default(autoincrement())
+  orgId         Int
+  name          String
+  phone         String    @unique
+  passwordHash  String
+  role          Role
+  active        Boolean   @default(true)
+  /// tài xế: số GPLX, hạng, hạn
+  licenseNo     String?
+  licenseClass  String?
+  licenseExpiry DateTime? @db.Date
+  /// tiền công mỗi chuyến (tài xế, phụ xe), tính vào chi phí chuyến
+  tripPay       Int       @default(0)
+  createdAt     DateTime  @default(now())
+
+  org              Organization @relation(fields: [orgId], references: [id])
+  crews            TripCrew[]
+  defaultSchedules Schedule[]
+  createdBookings  Booking[]    @relation("createdBy")
+  collected        Booking[]    @relation("collectedBy")
+  expenses         Expense[]
+  logs             AuditLog[]
+
+  @@index([orgId])
+}
+
+/// Sơ đồ ghế / giường. seats: [{ code, floor, row, col }], floor từ 1, row/col từ 0.
+model SeatLayout {
+  id        Int      @id @default(autoincrement())
+  orgId     Int
+  name      String
+  floors    Int
+  rows      Int
+  cols      Int
+  seats     Json
+  createdAt DateTime @default(now())
+
+  org       Organization @relation(fields: [orgId], references: [id])
+  vehicles  Vehicle[]
+  schedules Schedule[]
+  trips     Trip[]
+}
+
+model Vehicle {
+  id                 Int           @id @default(autoincrement())
+  orgId              Int
+  plate              String
+  layoutId           Int
+  status             VehicleStatus @default(ACTIVE)
+  /// hạn đăng kiểm, bảo hiểm, phù hiệu
+  registrationExpiry DateTime?     @db.Date
+  insuranceExpiry    DateTime?     @db.Date
+  badgeExpiry        DateTime?     @db.Date
+  odometer           Int?
+  note               String?
+  createdAt          DateTime      @default(now())
+
+  org       Organization @relation(fields: [orgId], references: [id])
+  layout    SeatLayout   @relation(fields: [layoutId], references: [id])
+  schedules Schedule[]
+  trips     Trip[]
+  expenses  Expense[]
+
+  @@unique([orgId, plate])
+}
+
+/// Tuyến cố định, ví dụ Sài Gòn – Đà Lạt. Điểm dừng theo thứ tự, mỗi điểm cách giờ xuất bến offsetMinutes phút.
+model Route {
+  id              Int      @id @default(autoincrement())
+  orgId           Int
+  name            String
+  durationMinutes Int
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  org       Organization @relation(fields: [orgId], references: [id])
+  stops     RouteStop[]
+  schedules Schedule[]
+  trips     Trip[]
+}
+
+model RouteStop {
+  id            Int    @id @default(autoincrement())
+  routeId       Int
+  position      Int
+  name          String
+  offsetMinutes Int
+
+  route   Route     @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  pickups Booking[] @relation("pickup")
+  drops   Booking[] @relation("dropoff")
+
+  @@index([routeId])
+}
+
+/// Lịch chạy cố định: giờ xuất bến, các ngày trong tuần (1 = thứ hai … 7 = chủ nhật). Chuyến từng ngày sinh ra từ đây.
+model Schedule {
+  id         Int      @id @default(autoincrement())
+  orgId      Int
+  routeId    Int
+  departTime String
+  weekdays   Int[]
+  layoutId   Int
+  price      Int
+  vehicleId  Int?
+  driverId   Int?
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  org     Organization @relation(fields: [orgId], references: [id])
+  route   Route        @relation(fields: [routeId], references: [id])
+  layout  SeatLayout   @relation(fields: [layoutId], references: [id])
+  vehicle Vehicle?     @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  driver  User?        @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  trips   Trip[]
+}
+
+/// Một chuyến chạy cụ thể trong một ngày.
+model Trip {
+  id         Int        @id @default(autoincrement())
+  orgId      Int
+  routeId    Int
+  scheduleId Int?
+  /// ngày chạy (giờ Việt Nam)
+  date       DateTime   @db.Date
+  departAt   DateTime
+  arriveAt   DateTime
+  layoutId   Int
+  price      Int
+  vehicleId  Int?
+  status     TripStatus @default(SCHEDULED)
+  departedAt DateTime?
+  arrivedAt  DateTime?
+  note       String?
+  createdAt  DateTime   @default(now())
+
+  org      Organization @relation(fields: [orgId], references: [id])
+  route    Route        @relation(fields: [routeId], references: [id])
+  schedule Schedule?    @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  layout   SeatLayout   @relation(fields: [layoutId], references: [id])
+  vehicle  Vehicle?     @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  crew     TripCrew[]
+  bookings Booking[]
+  tickets  Ticket[]
+  expenses Expense[]
+
+  @@unique([scheduleId, date])
+  @@index([orgId, date])
+}
+
+model TripCrew {
+  tripId Int
+  userId Int
+  role   CrewRole
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@id([tripId, userId])
+}
+
+/// Một lần đặt vé (một người đặt, một hoặc nhiều ghế trên cùng chuyến). Tiền thu theo lần đặt.
+model Booking {
+  id            Int           @id @default(autoincrement())
+  orgId         Int
+  tripId        Int
+  code          String        @unique
+  name          String
+  phone         String
+  pickupStopId  Int?
+  dropoffStopId Int?
+  note          String?
+  channel       Channel
+  status        BookingStatus
+  holdUntil     DateTime?
+  total         Int
+  paidAmount    Int           @default(0)
+  refunded      Int           @default(0)
+  payMethod     PayMethod?
+  paidAt        DateTime?
+  collectedById Int?
+  createdById   Int?
+  cancelledAt   DateTime?
+  createdAt     DateTime      @default(now())
+
+  org         Organization @relation(fields: [orgId], references: [id])
+  trip        Trip         @relation(fields: [tripId], references: [id])
+  pickup      RouteStop?   @relation("pickup", fields: [pickupStopId], references: [id], onDelete: SetNull)
+  dropoff     RouteStop?   @relation("dropoff", fields: [dropoffStopId], references: [id], onDelete: SetNull)
+  collectedBy User?        @relation("collectedBy", fields: [collectedById], references: [id])
+  createdBy   User?        @relation("createdBy", fields: [createdById], references: [id])
+  tickets     Ticket[]
+
+  @@index([tripId])
+  @@index([orgId, phone])
+}
+
+/// Một ghế của lần đặt. Mỗi ghế trên một chuyến chỉ có một vé còn hiệu lực (index riêng trong migration).
+model Ticket {
+  id        Int       @id @default(autoincrement())
+  bookingId Int
+  tripId    Int
+  seatCode  String
+  price     Int
+  active    Boolean   @default(true)
+  boardedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  trip    Trip    @relation(fields: [tripId], references: [id])
+
+  @@index([tripId])
+}
+
+model Expense {
+  id          Int             @id @default(autoincrement())
+  orgId       Int
+  date        DateTime        @db.Date
+  category    ExpenseCategory
+  amount      Int
+  vehicleId   Int?
+  tripId      Int?
+  note        String?
+  createdById Int?
+  createdAt   DateTime        @default(now())
+
+  org       Organization @relation(fields: [orgId], references: [id])
+  vehicle   Vehicle?     @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  trip      Trip?        @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  createdBy User?        @relation(fields: [createdById], references: [id])
+
+  @@index([orgId, date])
+}
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  orgId     Int
+  userId    Int?
+  action    String
+  summary   String
+  createdAt DateTime @default(now())
+
+  org  Organization @relation(fields: [orgId], references: [id])
+  user User?        @relation(fields: [userId], references: [id])
+
+  @@index([orgId, createdAt])
+}
