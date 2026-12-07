@@ -22,6 +22,36 @@ describe("đăng nhập và quyền", () => {
     expect((await d.get("/api/admin/trips")).status).toBe(403);
     expect((await d.get("/api/driver/trips")).status).toBe(200);
   });
+  it("một người nhiều vai trò: quyền là hợp, vào được cả quản lý và app tài xế", async () => {
+    const { org, as } = await setup();
+    const u = await makeUser(org.id, ["AGENT", "DRIVER"]);
+    const x = await login(u.phone);
+    const me = (await x.get("/api/auth/me")).body;
+    expect(me).toMatchObject({ roles: ["AGENT", "DRIVER"], roleLabel: "Phòng vé · Tài xế", crew: true, staff: true, perms: ["tickets"] });
+    expect((await x.get("/api/driver/trips")).status).toBe(200);
+    expect((await x.get(`/api/admin/report?from=${vnDate()}&to=${vnDate()}`)).status).toBe(403);
+    // có trong danh sách tổ lái, xếp lái được
+    expect((await as.get("/api/admin/crew")).body.map((c: { id: number }) => c.id)).toContain(u.id);
+    // chủ nhà xe đổi vai trò: thêm kế toán thì xem được lãi lỗ
+    const r = await as.patch(`/api/admin/staff/${u.id}`).send({ roles: ["ACCOUNTANT", "DRIVER", "AGENT"] });
+    expect(r.status).toBe(200);
+    expect(r.body.roles).toEqual(["AGENT", "ACCOUNTANT", "DRIVER"]);
+    expect((await x.get(`/api/admin/report?from=${vnDate()}&to=${vnDate()}`)).status).toBe(200);
+  });
+  it("bộ vai trò không hợp lệ bị từ chối; không tự đổi vai trò của mình", async () => {
+    const { org, as, owner } = await setup();
+    const u = await makeUser(org.id, "AGENT");
+    for (const roles of [[], ["DRIVER", "ASSISTANT"], ["OWNER", "DISPATCHER"]]) {
+      expect((await as.patch(`/api/admin/staff/${u.id}`).send({ roles })).status).toBe(400);
+    }
+    expect((await as.patch(`/api/admin/staff/${owner.id}`).send({ roles: ["OWNER", "DRIVER"] })).status).toBe(400);
+    // gửi lại đúng bộ vai trò của mình (thứ tự khác) thì không tính là đổi
+    expect((await as.patch(`/api/admin/staff/${owner.id}`).send({ roles: ["OWNER"], name: "Chủ Xe Mới" })).status).toBe(200);
+    // chủ nhà xe kiêm tài xế vẫn được tính là chủ nhà xe
+    const second = await makeUser(org.id, ["OWNER", "DRIVER"]);
+    expect((await (await login(second.phone)).patch(`/api/admin/staff/${owner.id}`).send({ roles: ["DRIVER"] })).status).toBe(200);
+    expect((await (await login(second.phone)).get("/api/driver/trips")).status).toBe(200);
+  });
   it("không khóa được chủ nhà xe cuối cùng; không xem dữ liệu nhà xe khác", async () => {
     const a = await setup();
     const b = await setup();

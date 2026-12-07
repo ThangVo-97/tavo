@@ -26,6 +26,7 @@ function DriverFrame({ title, back, children }: { title: string; back?: boolean;
           <div className="truncate font-semibold">{title}</div>
           <div className="truncate text-xs text-brand-200">{me.name} · {me.roleLabel}</div>
         </div>
+        {!back && me.staff && <Link to="/" className="rounded-lg px-2.5 py-1.5 text-sm font-medium text-brand-100 hover:bg-white/10">Quản lý</Link>}
         {!back && <button type="button" className="rounded-lg p-2 hover:bg-white/10" onClick={() => logout.mutate()} aria-label="Đăng xuất"><Icon name="logout" /></button>}
       </header>
       <div className="space-y-3 p-3">{children}</div>

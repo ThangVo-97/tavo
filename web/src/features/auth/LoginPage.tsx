@@ -15,7 +15,7 @@ export function LoginPage() {
     mutationFn: () => api.post<Me>("/auth/login", { phone, password }),
     onSuccess: (u) => qc.setQueryData(["me"], u),
   });
-  if (me.data) return <Navigate to={me.data.crew ? "/driver" : "/"} replace />;
+  if (me.data) return <Navigate to={me.data.staff ? "/" : "/driver"} replace />;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     m.mutate();

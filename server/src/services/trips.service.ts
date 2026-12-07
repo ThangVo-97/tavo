@@ -202,9 +202,9 @@ export async function update(actor: User, id: number, input: z.infer<typeof trip
     if (input.crew) {
       const ids = [...new Set(input.crew.map((c) => c.userId))];
       if (ids.length !== input.crew.length) throw new HttpError(400, "Một người chỉ nhận một vai trên chuyến");
-      const users = await tx.user.findMany({ where: { id: { in: ids }, orgId: actor.orgId, role: { in: ["DRIVER", "ASSISTANT"] } } });
+      const users = await tx.user.findMany({ where: { id: { in: ids }, orgId: actor.orgId, roles: { hasSome: ["DRIVER", "ASSISTANT"] } } });
       if (users.length !== ids.length) throw new HttpError(400, "Chỉ xếp tài xế hoặc phụ xe của nhà xe");
-      for (const c of input.crew) if (c.role === "DRIVER" && users.find((u) => u.id === c.userId)!.role !== "DRIVER") throw new HttpError(400, "Phụ xe không lái được, chọn người có vai trò Tài xế");
+      for (const c of input.crew) if (c.role === "DRIVER" && !users.find((u) => u.id === c.userId)!.roles.includes("DRIVER")) throw new HttpError(400, "Phụ xe không lái được, chọn người có vai trò Tài xế");
       await tx.tripCrew.deleteMany({ where: { tripId: id } });
       await tx.tripCrew.createMany({ data: input.crew.map((c) => ({ tripId: id, userId: c.userId, role: c.role })) });
       changes.push(`tổ lái ${users.map((u) => u.name).join(", ") || "trống"}`);

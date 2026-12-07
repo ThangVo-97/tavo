@@ -2,7 +2,7 @@ import bcrypt from "bcryptjs";
 import type { User } from "@prisma/client";
 import { z } from "zod";
 import { HttpError, prisma } from "../lib/db.js";
-import { isCrew, ROLE_LABEL, ROLE_PERMS } from "../lib/roles.js";
+import { isCrew, isStaff, permsOf, rolesLabel } from "../lib/roles.js";
 import { normalizePhone, rateLimiter } from "../lib/util.js";
 
 export const loginInput = z.object({ phone: z.string().trim(), password: z.string().min(1) });
@@ -24,8 +24,8 @@ export async function login(input: z.infer<typeof loginInput>) {
 export async function me(u: User) {
   const org = await prisma.organization.findUniqueOrThrow({ where: { id: u.orgId } });
   return {
-    id: u.id, name: u.name, phone: u.phone, role: u.role, roleLabel: ROLE_LABEL[u.role],
-    crew: isCrew(u.role), perms: ROLE_PERMS[u.role],
+    id: u.id, name: u.name, phone: u.phone, roles: u.roles, roleLabel: rolesLabel(u.roles),
+    crew: isCrew(u.roles), staff: isStaff(u.roles), perms: permsOf(u.roles),
     org: { id: org.id, name: org.name, publicSlug: org.publicSlug },
   };
 }

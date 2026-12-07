@@ -7,7 +7,8 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-/// Vai trò cố định. OWNER: chủ nhà xe, toàn quyền. DRIVER / ASSISTANT chỉ vào app tài xế.
+/// Vai trò cố định; một người có thể giữ nhiều vai trò (User.roles). OWNER: chủ nhà xe, toàn quyền.
+/// DRIVER / ASSISTANT dùng app tài xế; người vừa có vai trò quản lý vừa là tài xế dùng được cả hai.
 enum Role {
   OWNER
   DISPATCHER
@@ -99,7 +100,8 @@ model User {
   name          String
   phone         String    @unique
   passwordHash  String
-  role          Role
+  /// ít nhất một vai trò; quyền là hợp quyền các vai trò
+  roles         Role[]
   active        Boolean   @default(true)
   /// tài xế: số GPLX, hạng, hạn
   licenseNo     String?

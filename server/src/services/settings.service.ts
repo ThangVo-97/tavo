@@ -49,7 +49,7 @@ export async function expiring(orgId: number) {
       if (d && d <= limit) out.push({ kind: "vehicle", id: v.id, name: v.plate, doc, date: dateStr(d) });
     }
   }
-  const ds = await prisma.user.findMany({ where: { orgId, active: true, role: "DRIVER", licenseExpiry: { lte: limit } } });
+  const ds = await prisma.user.findMany({ where: { orgId, active: true, roles: { has: "DRIVER" }, licenseExpiry: { lte: limit } } });
   for (const d of ds) out.push({ kind: "driver", id: d.id, name: d.name, doc: "Giấy phép lái xe", date: dateStr(d.licenseExpiry!) });
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }

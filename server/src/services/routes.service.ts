@@ -87,7 +87,7 @@ async function assertRefs(orgId: number, i: { routeId?: number; layoutId?: numbe
   if (i.routeId !== undefined && !(await prisma.route.count({ where: { id: i.routeId, orgId } }))) throw new HttpError(400, "Không tìm thấy tuyến");
   if (i.layoutId !== undefined && !(await prisma.seatLayout.count({ where: { id: i.layoutId, orgId } }))) throw new HttpError(400, "Không tìm thấy sơ đồ ghế");
   if (i.vehicleId && !(await prisma.vehicle.count({ where: { id: i.vehicleId, orgId } }))) throw new HttpError(400, "Không tìm thấy xe");
-  if (i.driverId && !(await prisma.user.count({ where: { id: i.driverId, orgId, role: "DRIVER" } }))) throw new HttpError(400, "Không tìm thấy tài xế");
+  if (i.driverId && !(await prisma.user.count({ where: { id: i.driverId, orgId, roles: { has: "DRIVER" } } }))) throw new HttpError(400, "Không tìm thấy tài xế");
 }
 
 export async function createSchedule(actor: User, input: z.infer<typeof scheduleInput>) {

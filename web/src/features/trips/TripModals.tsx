@@ -30,7 +30,7 @@ export function AssignModal({ trip, onClose }: { trip: Trip; onClose: () => void
     ...(departTime !== trip.departTime ? { departTime } : {}),
   }), "Đã lưu chuyến");
   const cancel = useTicketAction(() => api.post(`/admin/trips/${trip.id}/status`, { status: "CANCELLED" }), "Đã hủy chuyến");
-  const drivers = crew.data?.filter((c) => c.role === "DRIVER") ?? [];
+  const drivers = crew.data?.filter((c) => c.roles.includes("DRIVER")) ?? [];
   const helpers = crew.data ?? [];
   const v = vehicles.data?.find((x) => x.id === vehicleId);
   const licenseWarn = (id: number | "") => {
@@ -65,7 +65,7 @@ export function AssignModal({ trip, onClose }: { trip: Trip; onClose: () => void
             <Field label="Phụ xe">
               <select className="input" value={helperId} onChange={(e) => setHelperId(e.target.value ? Number(e.target.value) : "")}>
                 <option value="">Không có</option>
-                {helpers.filter((d) => d.id !== driverId && d.id !== driver2).map((d) => <option key={d.id} value={d.id}>{d.name}{d.role === "DRIVER" ? " (tài xế)" : ""}</option>)}
+                {helpers.filter((d) => d.id !== driverId && d.id !== driver2).map((d) => <option key={d.id} value={d.id}>{d.name}{d.roles.includes("DRIVER") ? " (tài xế)" : ""}</option>)}
               </select>
             </Field>
             <Field label="Giờ xuất bến" hint={trip.status !== "SCHEDULED" ? "Chuyến đã đón khách, không đổi giờ" : undefined}>

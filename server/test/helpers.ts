@@ -22,9 +22,9 @@ export async function makeOrg(extra: object = {}) {
   return prisma.organization.create({ data: { name: "Nhà xe Thử", publicSlug: `thu-${++slugN}`, ...extra } });
 }
 
-export async function makeUser(orgId: number, role: Role, extra: object = {}) {
+export async function makeUser(orgId: number, role: Role | Role[], extra: object = {}) {
   const phone = `0911${String(++phoneN).padStart(6, "0")}`;
-  return prisma.user.create({ data: { orgId, name: `${role} ${phoneN}`, phone, role, passwordHash: HASH, ...extra } });
+  return prisma.user.create({ data: { orgId, name: `${role} ${phoneN}`, phone, roles: Array.isArray(role) ? role : [role], passwordHash: HASH, ...extra } });
 }
 
 /** Đăng nhập, trả agent giữ cookie. */

@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { prisma } from "../lib/db.js";
-import { can, isCrew, PERM_LABEL, type Perm } from "../lib/roles.js";
+import { can, isCrew, isStaff, PERM_LABEL, type Perm } from "../lib/roles.js";
 import { readSession, SESSION_COOKIE } from "../lib/session.js";
 
 /** Đọc phiên, gắn req.user nếu tài khoản còn hoạt động. */
@@ -13,21 +13,21 @@ export async function loadUser(req: Request, _res: Response, next: NextFunction)
   next();
 }
 
-/** Khu vực quản lý: mọi vai trò trừ tài xế, phụ xe. */
+/** Khu vực quản lý: có ít nhất một vai trò khác tài xế, phụ xe. */
 export function requireStaff(req: Request, res: Response, next: NextFunction) {
   if (!req.user) return res.status(401).json({ error: "Bạn cần đăng nhập" });
-  if (isCrew(req.user.role)) return res.status(403).json({ error: "Tài khoản tài xế chỉ dùng app tài xế" });
+  if (!isStaff(req.user.roles)) return res.status(403).json({ error: "Tài khoản tài xế chỉ dùng app tài xế" });
   next();
 }
 
-/** App tài xế: tài xế, phụ xe. */
+/** App tài xế: có vai trò tài xế hoặc phụ xe. */
 export function requireCrew(req: Request, res: Response, next: NextFunction) {
   if (!req.user) return res.status(401).json({ error: "Bạn cần đăng nhập" });
-  if (!isCrew(req.user.role)) return res.status(403).json({ error: "Trang này dành cho tài xế, phụ xe" });
+  if (!isCrew(req.user.roles)) return res.status(403).json({ error: "Trang này dành cho tài xế, phụ xe" });
   next();
 }
 
 export const requirePerm = (p: Perm) => (req: Request, res: Response, next: NextFunction) => {
-  if (!req.user || !can(req.user.role, p)) return res.status(403).json({ error: `Bạn chưa có quyền: ${PERM_LABEL[p]}` });
+  if (!req.user || !can(req.user.roles, p)) return res.status(403).json({ error: `Bạn chưa có quyền: ${PERM_LABEL[p]}` });
   next();
 };

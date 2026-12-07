@@ -12,5 +12,5 @@ export type Report = {
   byVehicle: (Money & { plate: string })[];
   byCategory: { key: string; label: string; amount: number }[];
   unpaid: { count: number; amount: number };
-  collectors: { name: string; role: string | null; method: "CASH" | "TRANSFER" | null; amount: number; bookings: number }[];
+  collectors: { name: string; roles: string[]; method: "CASH" | "TRANSFER" | null; amount: number; bookings: number }[];
 };

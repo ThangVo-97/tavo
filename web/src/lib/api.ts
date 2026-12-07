@@ -30,4 +30,5 @@ export const api = {
 
 export type Role = "OWNER" | "DISPATCHER" | "AGENT" | "ACCOUNTANT" | "DRIVER" | "ASSISTANT";
 export type Perm = "fleet" | "dispatch" | "tickets" | "finance" | "expenses" | "staff" | "settings";
-export type Me = { id: number; name: string; phone: string; role: Role; roleLabel: string; crew: boolean; perms: Perm[]; org: { id: number; name: string; publicSlug: string } };
+/** crew: vào được app tài xế; staff: vào được khu vực quản lý. Có thể cả hai. */
+export type Me = { id: number; name: string; phone: string; roles: Role[]; roleLabel: string; crew: boolean; staff: boolean; perms: Perm[]; org: { id: number; name: string; publicSlug: string } };

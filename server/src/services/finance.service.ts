@@ -123,7 +123,7 @@ export async function report(orgId: number, q: z.infer<typeof reportQuery>) {
   });
   const people = new Map((await prisma.user.findMany({ where: { id: { in: paid.map((p) => p.collectedById).filter((x): x is number => !!x) } } })).map((u) => [u.id, u]));
   const collectors = paid.map((p) => ({
-    name: p.collectedById ? people.get(p.collectedById)?.name ?? "--" : "Không rõ", role: p.collectedById ? people.get(p.collectedById)?.role ?? null : null,
+    name: p.collectedById ? people.get(p.collectedById)?.name ?? "--" : "Không rõ", roles: p.collectedById ? people.get(p.collectedById)?.roles ?? [] : [],
     method: p.payMethod, amount: p._sum.paidAmount ?? 0, bookings: p._count,
   })).sort((a, b) => b.amount - a.amount);
 

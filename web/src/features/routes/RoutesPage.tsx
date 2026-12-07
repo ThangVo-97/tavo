@@ -162,7 +162,7 @@ function ScheduleModal({ route, s, onClose }: { route: Route; s: Schedule | null
           <Field label="Tài xế mặc định">
             <select className="input" value={driverId} onChange={(e) => setDriverId(e.target.value ? Number(e.target.value) : "")}>
               <option value="">Chọn sau</option>
-              {crew.data?.filter((c) => c.role === "DRIVER").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {crew.data?.filter((c) => c.roles.includes("DRIVER")).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </Field>
         </div>

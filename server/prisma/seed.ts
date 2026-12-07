@@ -35,8 +35,9 @@ async function main() {
     },
   });
   const hash = await bcrypt.hash(PASSWORD, 10);
-  const user = (name: string, phone: string, role: "OWNER" | "DISPATCHER" | "AGENT" | "ACCOUNTANT" | "DRIVER" | "ASSISTANT", extra: object = {}) =>
-    prisma.user.create({ data: { orgId: org.id, name, phone, role, passwordHash: hash, ...extra } });
+  type R = "OWNER" | "DISPATCHER" | "AGENT" | "ACCOUNTANT" | "DRIVER" | "ASSISTANT";
+  const user = (name: string, phone: string, role: R | R[], extra: object = {}) =>
+    prisma.user.create({ data: { orgId: org.id, name, phone, roles: Array.isArray(role) ? role : [role], passwordHash: hash, ...extra } });
   const today = vnDate();
 
   const owner = await user("Phạm Quốc Bảo", "0900000001", "OWNER");
@@ -49,7 +50,8 @@ async function main() {
   ] as const;
   const drivers = [];
   for (const [name, phone, cls, days] of driverData) {
-    drivers.push(await user(name, phone, "DRIVER", { licenseNo: `79${phone.slice(-6)}0000`, licenseClass: cls, licenseExpiry: dbDate(addDays(today, days)), tripPay: 450_000 }));
+    // 0900000015 vừa lái xe vừa điều hành: kiểm tra tài khoản ghép nhiều vai trò
+    drivers.push(await user(name, phone, phone === "0900000015" ? ["DISPATCHER", "DRIVER"] : "DRIVER", { licenseNo: `79${phone.slice(-6)}0000`, licenseClass: cls, licenseExpiry: dbDate(addDays(today, days)), tripPay: 450_000 }));
   }
   const helpers = [await user("Dương Gia Khang", "0900000021", "ASSISTANT", { tripPay: 250_000 }), await user("Ngô Bảo Long", "0900000022", "ASSISTANT", { tripPay: 250_000 })];
 

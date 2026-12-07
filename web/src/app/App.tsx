@@ -18,13 +18,13 @@ import { StaffPage } from "../features/staff/StaffPage";
 import { TicketsPage } from "../features/tickets/TicketsPage";
 import { DispatchPage } from "../features/trips/DispatchPage";
 
-/** Trang quản lý: phải đăng nhập và không phải tài xế; `perm` thì phải có quyền đó. */
+/** Trang quản lý: phải đăng nhập và có vai trò quản lý; `perm` thì phải có quyền đó. */
 function Staff({ perm, children }: { perm?: Perm; children: ReactNode }) {
   const me = useMe();
   if (me.isPending) return <Spinner full />;
   if (me.error) return <div className="p-4"><ErrorBox error={me.error} /></div>;
   if (!me.data) return <Navigate to="/login" replace />;
-  if (me.data.crew) return <Navigate to="/driver" replace />;
+  if (!me.data.staff) return <Navigate to="/driver" replace />;
   return <Shell>{perm && !me.data.perms.includes(perm) ? <Empty icon="alert">Bạn chưa có quyền xem trang này. Nhờ chủ nhà xe cấp thêm.</Empty> : children}</Shell>;
 }
 

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import type { Perm } from "../lib/api";
 import { useCan, useLogout, useMe } from "../lib/session";
 import { Icon, type IconName } from "./Icon";
@@ -52,6 +52,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="border-t border-white/10 p-3">
       <div className="px-3 text-sm font-medium text-white">{me.name}</div>
       <div className="px-3 text-xs text-brand-200">{me.roleLabel} · {me.org.name}</div>
+      {me.crew && <Link to="/driver" className="mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-brand-100 hover:bg-white/10"><Icon name="bus" />Sang app tài xế</Link>}
       <button type="button" onClick={() => logout.mutate()} className="mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-brand-100 hover:bg-white/10"><Icon name="logout" />Đăng xuất</button>
     </div>
   );

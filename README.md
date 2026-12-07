@@ -15,7 +15,7 @@ npm run db:seed        # XÓA SẠCH database dev rồi tạo nhà xe mẫu
 npm run dev            # API :4100, web :5180
 ```
 
-Tài khoản mẫu (mật khẩu `matkhau123`): chủ xe 0900000001, điều hành 0900000002, phòng vé 0900000003, kế toán 0900000004, tài xế 0900000011…0900000016, phụ xe 0900000021. Trang đặt vé của khách: http://localhost:5180/book/phuong-nam
+Tài khoản mẫu (mật khẩu `matkhau123`): chủ xe 0900000001, điều hành 0900000002, phòng vé 0900000003, kế toán 0900000004, tài xế 0900000011…0900000016 (0900000015 kiêm điều hành), phụ xe 0900000021. Trang đặt vé của khách: http://localhost:5180/book/phuong-nam
 
 ## Kiểm tra
 
@@ -27,6 +27,8 @@ npm run test:e2e       # Playwright, database tavo_e2e, cổng 4300 / 5300
 ```
 
 ## Vai trò
+
+Một người có thể giữ nhiều vai trò (nhà xe nhỏ thường kiêm nhiệm), quyền là hợp quyền các vai trò. Chủ nhà xe chỉ ghép thêm tài xế hoặc phụ xe; tài xế đã làm được phụ xe. Người vừa có vai trò quản lý vừa là tài xế, phụ xe dùng được cả trang quản lý và app tài xế, chuyển qua lại bằng nút trên menu.
 
 | Vai trò | Làm được |
 |---|---|
