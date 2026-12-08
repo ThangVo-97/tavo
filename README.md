@@ -15,7 +15,7 @@ npm run db:seed        # XÓA SẠCH database dev rồi tạo nhà xe mẫu
 npm run dev            # API :4100, web :5180
 ```
 
-Tài khoản mẫu (mật khẩu `matkhau123`): chủ xe 0900000001, điều hành 0900000002, phòng vé 0900000003, kế toán 0900000004, tài xế 0900000011…0900000016 (0900000015 kiêm điều hành), phụ xe 0900000021. Trang đặt vé của khách: http://localhost:5180/book/phuong-nam
+Tài khoản mẫu (mật khẩu `123456`): chủ xe 0900000001, điều hành 0900000002, phòng vé 0900000003, kế toán 0900000004, tài xế 0900000011…0900000016 (0900000015 kiêm điều hành), phụ xe 0900000021. Trang đặt vé của khách: http://localhost:5180/book/thao-chi
 
 ## Kiểm tra
 

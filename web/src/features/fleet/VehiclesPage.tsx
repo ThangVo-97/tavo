@@ -44,7 +44,7 @@ function Vehicles() {
                 <tr key={v.id} className={can ? "cursor-pointer hover:bg-slate-50" : ""} onClick={() => can && setEdit(v)}>
                   <td className="td font-semibold">{v.plate}{v.note && <div className="text-xs font-normal text-slate-500">{v.note}</div>}</td>
                   <td className="td">{v.layoutName}</td>
-                  <td className="td"><span className={`badge ${v.status === "ACTIVE" ? "bg-brand-50 text-brand-800" : v.status === "MAINTENANCE" ? "bg-accent-100 text-accent-800" : "bg-slate-100 text-slate-600"}`}>{VEHICLE_STATUS[v.status]}</span></td>
+                  <td className="td"><span className={`badge ${v.status === "ACTIVE" ? "bg-ok-50 text-ok-800" : v.status === "MAINTENANCE" ? "bg-accent-100 text-accent-800" : "bg-slate-100 text-slate-600"}`}>{VEHICLE_STATUS[v.status]}</span></td>
                   <td className="td">{doc(v, "Đăng kiểm", v.registrationExpiry)}</td>
                   <td className="td">{doc(v, "Bảo hiểm", v.insuranceExpiry)}</td>
                   <td className="td">{doc(v, "Phù hiệu", v.badgeExpiry)}</td>
@@ -136,7 +136,7 @@ function Layouts() {
                 <div><h2 className="font-semibold text-slate-900">{l.name}</h2><p className="text-sm text-slate-500">{l.seatCount} chỗ · {l.vehicles} xe dùng</p></div>
                 {can && <button type="button" className="btn-ghost" onClick={() => setEdit(l)}>Sửa</button>}
               </div>
-              <SeatMap floors={l.floors} rows={l.rows} cols={l.cols} seats={l.seats.map((s) => ({ ...s, state: "free" }))} />
+              <SeatMap floors={l.floors} rows={l.rows} cols={l.cols} seats={l.seats.map((s) => ({ ...s, state: "free" }))} size="sm" />
             </section>
           ))}
         </div>

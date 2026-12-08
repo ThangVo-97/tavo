@@ -4,8 +4,8 @@ import { login, noOverflow, tomorrow } from "./helpers";
 test("phòng vé bán 2 vé thu tiền mặt, hủy 1 ghế hoàn tiền", async ({ page }) => {
   await login(page, "0900000003");
   await page.goto(`/tickets?date=${tomorrow()}`);
-  // chuyến 07:00 Sài Gòn – Đà Lạt ngày mai
-  await page.getByRole("button", { name: /07:00.*Sài Gòn – Đà Lạt/ }).click();
+  // chuyến 07:30 Phú Yên – Sài Gòn ngày mai
+  await page.getByRole("button", { name: /07:30.*Phú Yên – Sài Gòn/ }).click();
   const free = page.locator('button[aria-label^="Ghế "]:not([aria-label*=","])');
   const a = (await free.nth(0).getAttribute("aria-label"))!.replace("Ghế ", "");
   const b = (await free.nth(1).getAttribute("aria-label"))!.replace("Ghế ", "");
@@ -20,19 +20,19 @@ test("phòng vé bán 2 vé thu tiền mặt, hủy 1 ghế hoàn tiền", async
   await expect(dlg).toContainText("Trần E Hai E");
   await dlg.getByRole("button", { name: "Hủy vé" }).click();
   await dlg.getByRole("checkbox", { name: a }).uncheck();
-  await expect(dlg.getByLabel("Hoàn lại cho khách")).toHaveValue("300.000");
+  await expect(dlg.getByLabel("Hoàn lại cho khách")).toHaveValue("350.000");
   await dlg.getByRole("button", { name: "Hủy 1 ghế" }).click();
-  await expect(dlg).toContainText("đã hoàn 300.000đ");
+  await expect(dlg).toContainText("đã hoàn 350.000đ");
   await expect(dlg).toContainText(`Ghế đã hủy${b}`);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: `Ghế ${b}`, exact: true })).toBeVisible(); // ghế trống lại
 });
 
 test("khách đặt online, xem vé có VietQR; phòng vé tìm mã và xác nhận", async ({ page, browser }) => {
-  await page.goto("/book/phuong-nam");
-  await page.getByLabel("Tuyến").selectOption({ label: "Sài Gòn – Nha Trang" });
+  await page.goto("/book/thao-chi");
+  await page.getByLabel("Tuyến").selectOption({ label: "Phú Yên – Sài Gòn" });
   await page.getByLabel("Ngày đi").fill(tomorrow());
-  await page.getByRole("button", { name: /21:00/ }).click();
+  await page.getByRole("button", { name: /20:30/ }).click();
   await page.locator('button[aria-label^="Ghế "]:not([disabled])').first().click();
   await page.getByLabel("Họ tên").fill("Khách Online E2E");
   await page.getByLabel("Số điện thoại").fill("0977000111");
@@ -42,7 +42,7 @@ test("khách đặt online, xem vé có VietQR; phòng vé tìm mã và xác nh�
   await expect(page).toHaveURL(/\/ticket\/\w{6}\?phone=0977000111/);
   await expect(page.getByText("Đang giữ chỗ")).toBeVisible();
   await expect(page.getByAltText("Mã VietQR chuyển khoản")).toBeVisible();
-  await expect(page.getByText("Ngã tư Vũng Tàu, khoảng 21:45")).toBeVisible();
+  await expect(page.getByText("Đông Hòa, khoảng 21:05")).toBeVisible();
   const code = page.url().match(/ticket\/(\w{6})/)![1];
 
   const staff = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "vi-VN" })).newPage();
@@ -60,11 +60,11 @@ test("khách đặt online, xem vé có VietQR; phòng vé tìm mã và xác nh�
 test("tài xế xem khách theo điểm đón, đánh dấu lên xe", async ({ page }) => {
   await login(page, "0900000011");
   await expect(page).toHaveURL(/\/driver$/);
-  // chuyến 07:00 Sài Gòn – Đà Lạt ngày mai (đã có khách trong dữ liệu mẫu)
+  // chuyến 07:30 Phú Yên – Sài Gòn ngày mai (đã có khách trong dữ liệu mẫu)
   const t = tomorrow();
   await page.locator("section").filter({ has: page.getByRole("heading", { name: new RegExp(`${t.slice(8)}/${t.slice(5, 7)}$`) }) })
-    .getByRole("link", { name: /07:00.*Sài Gòn – Đà Lạt/ }).click();
-  await expect(page.getByText(/Bến xe Miền Đông mới · 07:00/)).toBeVisible();
+    .getByRole("link", { name: /07:30.*Phú Yên – Sài Gòn/ }).click();
+  await expect(page.getByText(/Bến xe Tuy Hòa · 07:30/)).toBeVisible();
   const btn = page.getByRole("button", { name: "Lên xe", exact: true }).first();
   const before = await page.getByText(/khách đã lên/).locator("..").innerText();
   await btn.click();

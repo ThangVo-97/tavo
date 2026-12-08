@@ -83,7 +83,7 @@ function RouteModal({ route, onClose }: { route: Route | null; onClose: () => vo
     <Modal title={route ? `Sửa tuyến ${route.name}` : "Thêm tuyến"} onClose={onClose}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(undefined, { onSuccess: onClose }); }}>
         <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
-          <Field label="Tên tuyến"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Sài Gòn – Đà Lạt" required /></Field>
+          <Field label="Tên tuyến"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Phú Yên – Sài Gòn" required /></Field>
           <Field label="Thời gian chạy (giờ)"><input className="input" inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value === "" ? "" : Number(e.target.value.replace(",", ".")) || 0)} required /></Field>
         </div>
         <div>

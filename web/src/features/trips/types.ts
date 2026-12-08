@@ -34,8 +34,8 @@ export type Booking = {
 
 export const STATUS_LABEL: Record<TripStatus, string> = { SCHEDULED: "Chờ chạy", BOARDING: "Đang đón khách", DEPARTED: "Đã xuất bến", ARRIVED: "Đã tới nơi", CANCELLED: "Đã hủy" };
 export const STATUS_TONE: Record<TripStatus, string> = {
-  SCHEDULED: "bg-slate-100 text-slate-700", BOARDING: "bg-accent-100 text-accent-800", DEPARTED: "bg-sky-100 text-sky-800", ARRIVED: "bg-brand-50 text-brand-800", CANCELLED: "bg-red-50 text-red-700",
+  SCHEDULED: "bg-slate-100 text-slate-700", BOARDING: "bg-accent-100 text-accent-800", DEPARTED: "bg-sky-100 text-sky-800", ARRIVED: "bg-ok-50 text-ok-800", CANCELLED: "bg-red-50 text-red-700",
 };
 export const BOOKING_LABEL: Record<BookingStatus, string> = { HOLD: "Giữ chỗ online", BOOKED: "Chưa thu tiền", PAID: "Đã thu tiền", CANCELLED: "Đã hủy" };
-export const BOOKING_TONE: Record<BookingStatus, string> = { HOLD: "bg-accent-100 text-accent-800", BOOKED: "bg-sky-100 text-sky-800", PAID: "bg-brand-50 text-brand-800", CANCELLED: "bg-red-50 text-red-700" };
+export const BOOKING_TONE: Record<BookingStatus, string> = { HOLD: "bg-accent-100 text-accent-800", BOOKED: "bg-sky-100 text-sky-800", PAID: "bg-ok-50 text-ok-800", CANCELLED: "bg-red-50 text-red-700" };
 export const CHANNEL_LABEL = { COUNTER: "Tại quầy", PHONE: "Qua điện thoại", ONLINE: "Online" } as const;

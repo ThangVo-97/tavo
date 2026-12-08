@@ -1,49 +1,137 @@
 @import "tailwindcss";
 
 /*
- * Bảng màu nhà xe: xanh lục đậm (màu chính), vàng hổ phách (điểm nhấn), xám xanh (chữ, viền).
- * Component chỉ dùng class (brand-*, accent-*, slate-*…), không viết mã màu.
+ * Bảng màu Tavo: cam #E2572B (màu chính, brand-500), xám xanh đậm cho nền tối (slate-900),
+ * xanh lục (ok-*) chỉ cho trạng thái tốt: đã thu tiền, đã tới, đã lên xe;
+ * vàng hổ phách (accent-*) cho cảnh báo và giữ chỗ.
+ * Component chỉ dùng class (brand-*, ok-*, accent-*, slate-*…), không viết mã màu.
  */
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --color-brand-50: #e7f4f1;
-  --color-brand-100: #c6e6de;
-  --color-brand-200: #93cfc1;
-  --color-brand-500: #13917d;
-  --color-brand-600: #0b6e5f;
-  --color-brand-700: #095a4e;
-  --color-brand-800: #08483f;
-  --color-brand-900: #063730;
+  --color-brand-50: #fef4ef;
+  --color-brand-100: #fde4d8;
+  --color-brand-200: #fac5ae;
+  --color-brand-300: #f59c7a;
+  --color-brand-400: #ed764d;
+  --color-brand-500: #e2572b;
+  --color-brand-600: #c9441d;
+  --color-brand-700: #a7351a;
+  --color-brand-800: #862d1b;
+  --color-brand-900: #6d281a;
+  --color-brand-950: #3b110a;
+  --color-ok-50: #e9f6f1;
+  --color-ok-100: #c9eadd;
+  --color-ok-200: #97d3bd;
+  --color-ok-500: #17946f;
+  --color-ok-600: #0e7a5b;
+  --color-ok-700: #0b634a;
+  --color-ok-800: #0a4f3c;
+  --color-accent-50: #fef9ec;
   --color-accent-100: #fdf1d6;
+  --color-accent-200: #fae0a6;
   --color-accent-400: #f2b233;
+  --color-accent-500: #e09a12;
   --color-accent-800: #6e4a00;
   /* trạng thái ghế */
   --color-seat-free: #ffffff;
   --color-seat-hold: #fdf1d6;
   --color-seat-booked: #dbeafe;
-  --color-seat-paid: #c6e6de;
-  --color-seat-picked: #0b6e5f;
+  --color-seat-paid: #c9eadd;
+  --color-seat-picked: #e2572b;
+
+  /* bóng đổ dịu, ngả màu chính */
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 2px 8px -2px rgb(15 23 42 / 0.06);
+  --shadow-lift: 0 2px 4px rgb(15 23 42 / 0.05), 0 12px 24px -8px rgb(15 23 42 / 0.18);
+  --shadow-glow: 0 6px 20px -6px rgb(226 87 43 / 0.6);
+
+  /* chuyển động: vào nhanh, dừng êm */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --animate-fade-in: fade-in 0.25s ease-out backwards;
+  --animate-fade-up: fade-up 0.45s var(--ease-out-soft) backwards;
+  --animate-scale-in: scale-in 0.28s var(--ease-out-soft) backwards;
+  --animate-sheet-up: sheet-up 0.38s var(--ease-out-soft) backwards;
+  --animate-slide-in-left: slide-in-left 0.32s var(--ease-out-soft) backwards;
+  --animate-toast-in: toast-in 0.4s var(--ease-spring) backwards;
+  --animate-pop: pop 0.32s var(--ease-spring);
+  --animate-grow-x: grow-x 0.9s var(--ease-out-soft) backwards;
+  --animate-shimmer: shimmer 1.4s linear infinite;
+  --animate-road: road 1.2s linear infinite;
+  --animate-float: float 5s ease-in-out infinite;
+  --animate-pulse-ring: pulse-ring 1.8s ease-out infinite;
+
+  @keyframes fade-in { from { opacity: 0; } }
+  @keyframes fade-up { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes scale-in { from { opacity: 0; transform: translateY(6px) scale(0.97); } }
+  @keyframes sheet-up { from { transform: translateY(100%); } }
+  @keyframes slide-in-left { from { transform: translateX(-100%); } }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(16px) scale(0.95); } }
+  @keyframes pop { 0% { transform: scale(1); } 45% { transform: scale(1.12); } 100% { transform: scale(1); } }
+  @keyframes grow-x { from { transform: scaleX(0); } }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  @keyframes road { to { background-position: -48px 0; } }
+  @keyframes float { 50% { transform: translateY(-6px); } }
+  @keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgb(237 118 77 / 0.65); } 100% { box-shadow: 0 0 0 8px rgb(237 118 77 / 0); } }
 }
 
 @layer base {
   body { @apply bg-slate-50 text-slate-800 antialiased; }
   h1, h2, h3 { text-wrap: balance; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-brand-500; }
 }
 
 /* nút cơ bản: dùng như class "btn", các nút màu @apply btn */
 @utility btn {
-  @apply inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition duration-200 ease-out select-none active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
 }
 
 @layer components {
-  .card { @apply rounded-xl border border-slate-200 bg-white; }
-  .input { @apply block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:bg-slate-100; }
+  .card { @apply rounded-2xl border border-slate-200/80 bg-white shadow-card; }
+  /* card bấm được: nhấc nhẹ khi rê chuột */
+  .card-hover { @apply transition duration-200 ease-out hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-lift; }
+  .input { @apply block min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm shadow-xs outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 disabled:bg-slate-100; }
   .label { @apply mb-1 block text-sm font-medium text-slate-700; }
-  .btn-primary { @apply btn bg-brand-600 text-white hover:bg-brand-700; }
+  .btn-primary { @apply btn bg-linear-to-b from-brand-500 to-brand-600 text-white shadow-glow hover:-translate-y-px hover:from-brand-600 hover:to-brand-700; }
   .btn-soft { @apply btn bg-brand-50 text-brand-800 hover:bg-brand-100; }
-  .btn-ghost { @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50; }
+  .btn-ghost { @apply btn border border-slate-300 bg-white text-slate-700 shadow-xs hover:border-slate-400 hover:bg-slate-50; }
   .btn-danger { @apply btn bg-red-50 text-red-700 hover:bg-red-100; }
-  .th { @apply border-b border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs font-semibold text-slate-600; }
-  .td { @apply border-b border-slate-100 px-3 py-2 align-top; }
-  .badge { @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap; }
+  .th { @apply border-b border-slate-200 bg-slate-50/80 px-3 py-2.5 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase; }
+  .td { @apply border-b border-slate-100 px-3 py-2.5 align-top; }
+  tbody tr { @apply transition-colors; }
+  .badge { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-black/5 ring-inset; }
+
+  /* khối chờ tải lấp lánh */
+  .skeleton { @apply animate-shimmer rounded-2xl bg-linear-to-r from-slate-100 via-slate-200/70 to-slate-100 bg-[length:200%_100%]; }
+
+  /* nền tối: menu, đầu trang, banner. Chữ phụ trên nền này dùng .on-dark-muted */
+  .brand-surface { @apply bg-linear-to-br from-slate-800 via-slate-900 to-slate-950 text-white; }
+  .on-dark-muted { @apply text-slate-300; }
+  .on-dark-faint { @apply text-slate-400; }
+  .brand-glow { @apply pointer-events-none absolute rounded-full bg-brand-500/25 blur-3xl; }
+  .accent-glow { @apply pointer-events-none absolute rounded-full bg-brand-400/15 blur-3xl; }
+  /* vạch kẻ đường chạy ngang, trang trí */
+  .road { @apply h-1.5 animate-road rounded-full bg-[length:48px_100%] bg-repeat-x; background-image: linear-gradient(90deg, var(--color-brand-400) 0 24px, transparent 24px 48px); }
+
+  .icon-chip { @apply inline-flex size-9 shrink-0 items-center justify-center rounded-xl; }
+}
+
+/* các phần tử con hiện lần lượt */
+.stagger > * { @apply animate-fade-up; }
+.stagger > :nth-child(2) { animation-delay: 40ms; }
+.stagger > :nth-child(3) { animation-delay: 80ms; }
+.stagger > :nth-child(4) { animation-delay: 120ms; }
+.stagger > :nth-child(5) { animation-delay: 160ms; }
+.stagger > :nth-child(6) { animation-delay: 200ms; }
+.stagger > :nth-child(7) { animation-delay: 240ms; }
+.stagger > :nth-child(8) { animation-delay: 280ms; }
+.stagger > :nth-child(n + 9) { animation-delay: 320ms; }
+
+/* người dùng tắt chuyển động trong hệ điều hành: tắt hết */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

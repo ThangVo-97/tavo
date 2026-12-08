@@ -1,0 +1,14 @@
+{
+  "name": "Tavo: quản lý nhà xe",
+  "short_name": "Tavo",
+  "lang": "vi",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#E2572B",
+  "background_color": "#F8FAFC",
+  "icons": [
+    { "src": "/icons/tavo-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/tavo-icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/tavo-icon-1024.png", "sizes": "1024x1024", "type": "image/png" }
+  ]
+}

@@ -1,5 +1,6 @@
 /**
- * Dữ liệu mẫu cho database dev: nhà xe hư cấu "Nhà xe Phương Nam (mẫu)", không có người thật.
+ * Dữ liệu mẫu cho database dev: "Nhà xe Thảo Chi", chạy một chiều Phú Yên → Sài Gòn.
+ * Nhân viên, khách, số điện thoại, tài khoản ngân hàng đều là giả, không có người thật.
  * XÓA SẠCH database rồi tạo lại. Chạy: npm run db:seed
  */
 import "dotenv/config";
@@ -10,7 +11,7 @@ import { addDays, atVn, dbDate, vnDate } from "../src/lib/time.js";
 import { ensureTrips } from "../src/services/trips.service.js";
 
 const prisma = new PrismaClient();
-const PASSWORD = "matkhau123";
+const PASSWORD = "123456";
 
 // số ngẫu nhiên lặp lại được, để mỗi lần seed ra cùng dữ liệu
 let seed = 20261207;
@@ -30,8 +31,8 @@ async function main() {
 
   const org = await prisma.organization.create({
     data: {
-      name: "Nhà xe Phương Nam (mẫu)", phone: "1900 0000", address: "Bến xe Miền Đông mới, TP.HCM", publicSlug: "phuong-nam", holdMinutes: 15,
-      bankBin: "970436", bankAccount: "0000123456789", bankAccountName: "NHA XE PHUONG NAM MAU",
+      name: "Nhà xe Thảo Chi", phone: "1900 0000", address: "Bến xe Tuy Hòa, Phú Yên", publicSlug: "thao-chi", holdMinutes: 15,
+      bankBin: "970436", bankAccount: "0000123456789", bankAccountName: "NHA XE THAO CHI",
     },
   });
   const hash = await bcrypt.hash(PASSWORD, 10);
@@ -51,7 +52,7 @@ async function main() {
   const drivers = [];
   for (const [name, phone, cls, days] of driverData) {
     // 0900000015 vừa lái xe vừa điều hành: kiểm tra tài khoản ghép nhiều vai trò
-    drivers.push(await user(name, phone, phone === "0900000015" ? ["DISPATCHER", "DRIVER"] : "DRIVER", { licenseNo: `79${phone.slice(-6)}0000`, licenseClass: cls, licenseExpiry: dbDate(addDays(today, days)), tripPay: 450_000 }));
+    drivers.push(await user(name, phone, phone === "0900000015" ? ["DISPATCHER", "DRIVER"] : "DRIVER", { licenseNo: `78${phone.slice(-6)}0000`, licenseClass: cls, licenseExpiry: dbDate(addDays(today, days)), tripPay: 450_000 }));
   }
   const helpers = [await user("Dương Gia Khang", "0900000021", "ASSISTANT", { tripPay: 250_000 }), await user("Ngô Bảo Long", "0900000022", "ASSISTANT", { tripPay: 250_000 })];
 
@@ -70,26 +71,27 @@ async function main() {
       },
     });
   const v = [
-    await veh("51B-000.01", sleeper.id, 150, 200, 300), await veh("51B-000.02", sleeper.id, 12, 180, 250), await veh("51B-000.03", sleeper.id, 90, 25, 200),
-    await veh("51B-000.04", limo.id, 160, 210, 330), await veh("51B-000.05", limo.id, 120, 140, 18), await veh("51B-000.06", sleeper.id, 60, 90, 120, "MAINTENANCE"),
+    await veh("78B-000.01", sleeper.id, 150, 200, 300), await veh("78B-000.02", sleeper.id, 12, 180, 250), await veh("78B-000.03", sleeper.id, 90, 25, 200),
+    await veh("78B-000.04", limo.id, 160, 210, 330), await veh("78B-000.05", limo.id, 120, 140, 18), await veh("78B-000.06", sleeper.id, 60, 90, 120, "MAINTENANCE"),
   ];
 
   const route = (name: string, durationMinutes: number, stops: [string, number][]) =>
     prisma.route.create({ data: { orgId: org.id, name, durationMinutes, stops: { create: stops.map(([n, o], i) => ({ name: n, offsetMinutes: o, position: i })) } }, include: { stops: true } });
-  const sgdl = await route("Sài Gòn – Đà Lạt", 420, [["Bến xe Miền Đông mới", 0], ["Ngã tư Vũng Tàu", 45], ["Dầu Giây", 90], ["Bảo Lộc", 260], ["Đức Trọng", 370], ["Bến xe Đà Lạt", 420]]);
-  const dlsg = await route("Đà Lạt – Sài Gòn", 420, [["Bến xe Đà Lạt", 0], ["Đức Trọng", 50], ["Bảo Lộc", 160], ["Dầu Giây", 330], ["Ngã tư Vũng Tàu", 375], ["Bến xe Miền Đông mới", 420]]);
-  const sgnt = await route("Sài Gòn – Nha Trang", 540, [["Bến xe Miền Đông mới", 0], ["Ngã tư Vũng Tàu", 45], ["Phan Thiết", 240], ["Phan Rang", 420], ["Bến xe phía Nam Nha Trang", 540]]);
+  // một tuyến duy nhất: Phú Yên về Sài Gòn theo QL1 và cao tốc
+  const pysg = await route("Phú Yên – Sài Gòn", 660, [
+    ["Bến xe Tuy Hòa", 0], ["Đông Hòa", 35], ["Vạn Giã", 90], ["Ninh Hòa", 130], ["Nha Trang", 180],
+    ["Cam Ranh", 240], ["Phan Rang", 320], ["Phan Thiết", 480], ["Ngã tư Vũng Tàu", 620], ["Bến xe Miền Đông mới", 660],
+  ]);
 
   const all = [1, 2, 3, 4, 5, 6, 7];
   const sch = (routeId: number, departTime: string, layoutId: number, price: number, vehicleId: number | null, driverId: number | null) =>
     prisma.schedule.create({ data: { orgId: org.id, routeId, departTime, weekdays: all, layoutId, price, vehicleId, driverId } });
-  await sch(sgdl.id, "07:00", sleeper.id, 300_000, v[0].id, drivers[0].id);
-  await sch(sgdl.id, "13:00", limo.id, 420_000, v[3].id, drivers[1].id);
-  await sch(sgdl.id, "22:00", sleeper.id, 300_000, v[1].id, drivers[2].id);
-  await sch(dlsg.id, "08:00", sleeper.id, 300_000, v[1].id, drivers[3].id);
-  await sch(dlsg.id, "15:00", limo.id, 420_000, v[4].id, drivers[4].id);
-  await sch(dlsg.id, "22:30", sleeper.id, 300_000, v[0].id, drivers[0].id); // trùng xe, tài xế với chuyến 07:00 hôm sau? không: 22:30 tối, xe về sáng sớm
-  await sch(sgnt.id, "21:00", sleeper.id, 350_000, v[2].id, drivers[5].id);
+  // một chuyến ban ngày, bốn chuyến đêm; tài xế 0900000014 dự phòng, 0900000016 GPLX hết hạn để thấy cảnh báo
+  await sch(pysg.id, "07:30", sleeper.id, 350_000, v[0].id, drivers[0].id);
+  await sch(pysg.id, "17:00", limo.id, 480_000, v[3].id, drivers[1].id);
+  await sch(pysg.id, "18:30", sleeper.id, 350_000, v[1].id, drivers[2].id);
+  await sch(pysg.id, "19:30", limo.id, 480_000, v[4].id, drivers[4].id);
+  await sch(pysg.id, "20:30", sleeper.id, 350_000, v[2].id, drivers[5].id);
 
   // ---------- 14 ngày đã chạy + hôm nay + 7 ngày tới ----------
   for (let d = -14; d <= 7; d++) {
@@ -177,8 +179,7 @@ async function main() {
     }
     // chi phí dọc đường của chuyến đã chạy
     if (past) {
-      const fuel = t.route.name.includes("Nha Trang") ? between(3_400, 4_100) * 1000 : between(2_600, 3_200) * 1000;
-      const exp: [ExpenseCategory, number, string][] = [["FUEL", fuel, "Đổ dầu"], ["TOLL", t.route.name.includes("Nha Trang") ? 410_000 : 285_000, "Phí cao tốc, trạm BOT"], ["PARKING", 120_000, "Phí bến"]];
+      const exp: [ExpenseCategory, number, string][] = [["FUEL", between(4_300, 5_200) * 1000, "Đổ dầu"], ["TOLL", 640_000, "Phí cao tốc, trạm BOT"], ["PARKING", 150_000, "Phí bến"]];
       for (const [category, amount, note] of exp) {
         await prisma.expense.create({ data: { orgId: org.id, date: t.date, category, amount, note, tripId: t.id, vehicleId: t.vehicleId, createdById: driver } });
       }
@@ -197,7 +198,7 @@ async function main() {
   const counts = { trips: await prisma.trip.count(), bookings: await prisma.booking.count(), tickets: await prisma.ticket.count({ where: { active: true } }) };
   console.log(`Xong: ${org.name}`, counts);
   console.log(`Đăng nhập: chủ xe 0900000001, điều hành 0900000002, phòng vé 0900000003, kế toán 0900000004, tài xế 0900000011 (mật khẩu: ${PASSWORD})`);
-  console.log("Trang đặt vé của khách: /book/phuong-nam");
+  console.log("Trang đặt vé của khách: /book/thao-chi");
 }
 
 main().finally(() => prisma.$disconnect());

@@ -14,7 +14,7 @@ export async function resetDb() {
   await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`);
 }
 
-const HASH = bcrypt.hashSync("matkhau123", 4);
+const HASH = bcrypt.hashSync("123456", 4);
 let phoneN = 0;
 let slugN = 0;
 
@@ -30,7 +30,7 @@ export async function makeUser(orgId: number, role: Role | Role[], extra: object
 /** Đăng nhập, trả agent giữ cookie. */
 export async function login(phone: string) {
   const agent = request.agent(app);
-  const r = await agent.post("/api/auth/login").send({ phone, password: "matkhau123" });
+  const r = await agent.post("/api/auth/login").send({ phone, password: "123456" });
   if (r.status !== 200) throw new Error(`login ${phone}: ${r.status} ${JSON.stringify(r.body)}`);
   return agent;
 }

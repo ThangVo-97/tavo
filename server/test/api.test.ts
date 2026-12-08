@@ -9,7 +9,7 @@ describe("đăng nhập và quyền", () => {
   it("sai mật khẩu 401; đúng thì trả vai trò và quyền", async () => {
     const { owner } = await setup();
     expect((await request(app).post("/api/auth/login").send({ phone: owner.phone, password: "sai" })).status).toBe(401);
-    const r = await request(app).post("/api/auth/login").send({ phone: owner.phone.replace(/^0/, "+84"), password: "matkhau123" });
+    const r = await request(app).post("/api/auth/login").send({ phone: owner.phone.replace(/^0/, "+84"), password: "123456" });
     expect(r.status).toBe(200);
     expect(r.body.perms).toContain("finance");
   });

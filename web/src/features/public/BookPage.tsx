@@ -21,16 +21,19 @@ export function BookPage() {
   const route = o.routes.find((r) => r.id === (routeId ?? o.routes[0]?.id));
   return (
     <div className="min-h-dvh">
-      <header className="bg-brand-900 px-4 pb-16 pt-6 text-white">
-        <div className="mx-auto max-w-2xl">
-          <h1 className="text-2xl font-semibold">{o.name}</h1>
-          <p className="mt-1 text-sm text-brand-100">Đặt vé xe khách trực tuyến{o.phone ? ` · Tổng đài ${o.phone}` : ""}</p>
+      <header className="brand-surface relative overflow-hidden px-4 pt-8 pb-20">
+        <div className="brand-glow -top-16 right-0 size-64" aria-hidden />
+        <div className="accent-glow -bottom-20 -left-10 size-56" aria-hidden />
+        <div className="relative mx-auto max-w-2xl animate-fade-up">
+          <h1 className="text-3xl font-bold tracking-tight">{o.name}</h1>
+          <p className="mt-1 text-sm on-dark-muted">Đặt vé xe khách trực tuyến{o.phone ? ` · Tổng đài ${o.phone}` : ""}</p>
+          <div className="road mt-5 opacity-50" aria-hidden />
         </div>
       </header>
       <main className="mx-auto -mt-12 max-w-2xl space-y-4 px-4 pb-10">
         {tripId ? <SeatStep slug={slug} tripId={tripId} onBack={() => setTripId(null)} /> : (
           <>
-            <div className="card grid gap-3 p-4 sm:grid-cols-[1fr_auto]">
+            <div className="card grid animate-scale-in gap-3 p-4 shadow-lift sm:grid-cols-[1fr_auto]">
               <Field label="Tuyến">
                 <select className="input" value={route?.id ?? ""} onChange={(e) => setRouteId(Number(e.target.value))}>
                   {o.routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
@@ -54,17 +57,17 @@ function TripResults({ slug, routeId, date, duration, onPick }: { slug: string; 
   if (!q.data) return <ErrorBox error={q.error} />;
   if (!q.data.length) return <Empty icon="bus">{fmtDay(date)} không còn chuyến nào bán online. Chọn ngày khác hoặc gọi nhà xe.</Empty>;
   return (
-    <ul className="space-y-2">
+    <ul className="stagger space-y-2">
       <li className="text-sm text-slate-600">{fmtDay(date)} · {q.data.length} chuyến · đi khoảng {minutesText(duration)}</li>
       {q.data.map((t) => (
         <li key={t.id}>
-          <button type="button" disabled={t.free === 0} onClick={() => onPick(t.id)} className="card flex w-full items-center gap-4 p-4 text-left transition hover:border-brand-500 disabled:opacity-50">
+          <button type="button" disabled={t.free === 0} onClick={() => onPick(t.id)} className="card card-hover flex w-full items-center gap-4 p-4 text-left disabled:opacity-50 disabled:hover:translate-y-0">
             <div>
-              <div className="text-xl font-semibold tabular-nums">{t.departTime} <span className="text-sm font-normal text-slate-500">→ {t.arriveTime}{t.arriveDate !== date ? " hôm sau" : ""}</span></div>
+              <div className="text-2xl font-bold tracking-tight tabular-nums">{t.departTime} <span className="text-sm font-normal text-slate-500">→ {t.arriveTime}{t.arriveDate !== date ? " hôm sau" : ""}</span></div>
               <div className="text-sm text-slate-600">{t.layout}</div>
             </div>
             <div className="ml-auto text-right">
-              <div className="font-semibold text-brand-700">{money(t.price)}</div>
+              <div className="text-lg font-bold text-brand-700">{money(t.price)}</div>
               <div className={`text-sm ${t.free <= 5 ? "font-medium text-accent-800" : "text-slate-500"}`}>{t.free === 0 ? "Hết chỗ" : `Còn ${t.free} chỗ`}</div>
             </div>
           </button>
@@ -96,11 +99,11 @@ function SeatStep({ slug, tripId, onBack }: { slug: string; tripId: number; onBa
   const firstPick = pickup || d.stops[0]?.id;
   return (
     <>
-      <div className="card flex items-center gap-3 p-4">
+      <div className="card flex animate-fade-up items-center gap-3 p-4">
         <button type="button" className="btn-ghost px-2" onClick={onBack} aria-label="Chọn chuyến khác"><Icon name="left" /></button>
         <div><div className="font-semibold">{d.trip.departTime} · {d.trip.route}</div><div className="text-sm text-slate-500">{fmtDay(d.trip.date)} · {d.layout.name} · {money(d.trip.price)}/chỗ</div></div>
       </div>
-      <div className="card space-y-3 p-4">
+      <div className="card animate-fade-up space-y-3 p-3 [animation-delay:60ms] sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <b>Chọn chỗ (tối đa 6)</b>
           <span className="flex gap-3 text-xs text-slate-600">
@@ -112,7 +115,7 @@ function SeatStep({ slug, tripId, onBack }: { slug: string; tripId: number; onBa
         <SeatMap {...d.layout} seats={cells} selected={new Set(picked)} onSeat={toggle} />
       </div>
       {picked.length > 0 && (
-        <form className="card space-y-3 p-4" onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
+        <form className="card animate-fade-up space-y-3 p-4 sm:p-5" onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
           <h2 className="font-semibold">Thông tin người đi · ghế {[...picked].sort().join(", ")}</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Họ tên"><input className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required /></Field>

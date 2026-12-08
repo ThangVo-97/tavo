@@ -137,7 +137,7 @@ function MoveForm({ b, onDone }: { b: Booking; onDone: () => void }) {
           {alts.data.map((t) => <option key={t.id} value={t.id}>{t.date.slice(8)}/{t.date.slice(5, 7)} {t.departTime} · {t.route.name} · còn {t.seats.total - t.seats.sold} chỗ</option>)}
         </select>
       )}
-      {to && map.data && <SeatMap {...map.data.layout} seats={cells} selected={new Set(picked)} onSeat={toggle} />}
+      {to && map.data && <SeatMap {...map.data.layout} seats={cells} selected={new Set(picked)} onSeat={toggle} size="sm" />}
       <div className="flex justify-end gap-2">
         <button type="button" className="btn-ghost" onClick={onDone}>Quay lại</button>
         <button type="button" className="btn-primary" disabled={picked.length !== need || m.isPending} onClick={() => m.mutate(undefined, { onSuccess: onDone })}>

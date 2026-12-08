@@ -4,8 +4,8 @@ import { useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api";
 import { fmtDay, fmtPhone, money, today } from "../../lib/format";
 import { Icon } from "../../components/Icon";
-import { SeatLegend, SeatMap, type SeatCell } from "../../components/SeatMap";
-import { DateNav, Empty, ErrorBox, PageTitle, Segmented, Spinner, useToast } from "../../components/ui";
+import { SeatMap, SeatSummary, type SeatCell } from "../../components/SeatMap";
+import { DateNav, Empty, ErrorBox, PageTitle, Segmented, Spinner, useToast, CountUp } from "../../components/ui";
 import { useBoard, useSeatMap, useTripBookings } from "../trips/hooks";
 import { BOOKING_LABEL, BOOKING_TONE, STATUS_LABEL, type Booking, type Trip } from "../trips/types";
 import { BookingModal } from "./BookingModal";
@@ -58,6 +58,7 @@ function TripDesk({ trip, onOpen }: { trip: Trip; onOpen: (bookingId: number) =>
     ...s,
     state: !s.ticket ? "free" : s.ticket.status === "HOLD" ? "hold" : s.ticket.status === "PAID" ? "paid" : "booked",
     sub: s.ticket?.name.split(" ").slice(-1)[0], boarded: s.ticket?.boarded,
+    tip: s.ticket ? [s.ticket.name, fmtPhone(s.ticket.phone), `Đón: ${s.ticket.pickup ?? "bến xuất phát"}`, ...(s.ticket.note ? [s.ticket.note] : [])] : undefined,
   }));
   const tap = (s: SeatCell) => {
     const t = map.data.seats.find((x) => x.code === s.code)?.ticket;
@@ -68,33 +69,35 @@ function TripDesk({ trip, onOpen }: { trip: Trip; onOpen: (bookingId: number) =>
   const free = trip.seats.total - trip.seats.sold;
   return (
     <div className="min-w-0 space-y-4">
-      <div className="card p-4">
+      <div className="card animate-fade-up p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="text-lg font-semibold text-slate-900">{trip.departTime} · {trip.route.name}</div>
+            <div className="text-xl font-bold tracking-tight text-slate-900"><span className="text-brand-700">{trip.departTime}</span> · {trip.route.name}</div>
             <div className="text-sm text-slate-500">
               {trip.vehicle?.plate ?? "Chưa xếp xe"} · {trip.crew.filter((c) => c.role === "DRIVER").map((c) => c.name).join(", ") || "chưa có tài xế"} · giá {money(trip.price)}
             </div>
           </div>
           <div className="text-right text-sm">
-            <div><b className="text-lg tabular-nums text-slate-900">{free}</b> chỗ trống / {trip.seats.total}</div>
+            <div><b className="text-2xl tabular-nums text-slate-900"><CountUp value={free} /></b> chỗ trống / {trip.seats.total}</div>
             {trip.seats.held > 0 && <div className="text-accent-800">{trip.seats.held} chỗ giữ online chờ xác nhận</div>}
           </div>
         </div>
         {trip.warnings.length > 0 && (
-          <ul className="mt-3 space-y-1 rounded-lg bg-accent-100 px-3 py-2 text-sm text-accent-800">
+          <ul className="mt-3 animate-fade-up space-y-1 rounded-xl bg-accent-100 px-3 py-2 text-sm text-accent-800">
             {trip.warnings.map((w) => <li key={w} className="flex gap-2"><Icon name="alert" className="mt-0.5 size-4" />{w}</li>)}
           </ul>
         )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Segmented value={tab} onChange={setTab} options={[{ value: "seats", label: "Sơ đồ ghế" }, { value: "list", label: `Danh sách khách (${trip.seats.sold})` }]} />
-        {tab === "seats" && <SeatLegend />}
       </div>
       {tab === "seats" ? (
         <>
-          <div className="card overflow-x-auto p-4"><SeatMap {...map.data.layout} seats={cells} selected={new Set(picked)} onSeat={tap} /></div>
-          {picked.length > 0 && <SellPanel key={picked.join()} trip={trip} seats={[...picked].sort()} onClear={() => setPicked([])} onDone={(b) => { setPicked([]); onOpen(b.id); }} />}
+          <div className="card animate-fade-up space-y-5 p-3 sm:p-6">
+            <SeatSummary seats={cells} picked={picked.length} />
+            <SeatMap {...map.data.layout} seats={cells} selected={new Set(picked)} onSeat={tap} />
+          </div>
+          {picked.length > 0 && <div className="animate-fade-up"><SellPanel key={picked.join()} trip={trip} seats={[...picked].sort()} onClear={() => setPicked([])} onDone={(b) => { setPicked([]); onOpen(b.id); }} /></div>}
           {picked.length === 0 && onSale && <p className="text-center text-sm text-slate-500">Bấm ghế trống để bán, bấm ghế đã có người để xem vé.</p>}
         </>
       ) : <PassengerList tripId={trip.id} onOpen={onOpen} />}

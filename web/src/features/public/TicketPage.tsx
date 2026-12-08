@@ -10,7 +10,7 @@ import type { PublicTicket } from "./types";
 const STATUS = {
   HOLD: { label: "Đang giữ chỗ", tone: "bg-accent-100 text-accent-800" },
   BOOKED: { label: "Đã xác nhận, trả tiền khi lên xe", tone: "bg-sky-100 text-sky-800" },
-  PAID: { label: "Đã thanh toán", tone: "bg-brand-50 text-brand-800" },
+  PAID: { label: "Đã thanh toán", tone: "bg-ok-50 text-ok-800" },
   CANCELLED: { label: "Đã hủy hoặc hết hạn giữ chỗ", tone: "bg-red-50 text-red-700" },
 } as const;
 
@@ -39,8 +39,8 @@ function Ticket({ t }: { t: PublicTicket }) {
   return (
     <>
       <div className="card overflow-hidden">
-        <div className="bg-brand-900 px-4 py-3 text-white">
-          <div className="text-sm text-brand-100">{t.org.name}</div>
+        <div className="brand-surface px-4 py-3">
+          <div className="text-sm on-dark-muted">{t.org.name}</div>
           <div className="text-lg font-semibold">{t.trip.route}</div>
         </div>
         <div className="space-y-3 p-4">

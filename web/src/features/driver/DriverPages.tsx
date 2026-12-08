@@ -20,13 +20,13 @@ function DriverFrame({ title, back, children }: { title: string; back?: boolean;
   const logout = useLogout();
   return (
     <div className="mx-auto min-h-dvh max-w-lg pb-8">
-      <header className="sticky top-0 z-20 flex items-center gap-2 bg-brand-900 px-3 py-3 text-white">
+      <header className="brand-surface sticky top-0 z-20 flex items-center gap-2 px-3 py-3 shadow-lift">
         {back && <Link to="/driver" className="rounded-lg p-1.5 hover:bg-white/10" aria-label="Về danh sách chuyến"><Icon name="left" /></Link>}
         <div className="min-w-0 flex-1">
           <div className="truncate font-semibold">{title}</div>
-          <div className="truncate text-xs text-brand-200">{me.name} · {me.roleLabel}</div>
+          <div className="truncate text-xs on-dark-faint">{me.name} · {me.roleLabel}</div>
         </div>
-        {!back && me.staff && <Link to="/" className="rounded-lg px-2.5 py-1.5 text-sm font-medium text-brand-100 hover:bg-white/10">Quản lý</Link>}
+        {!back && me.staff && <Link to="/" className="rounded-lg px-2.5 py-1.5 text-sm font-medium on-dark-muted hover:bg-white/10">Quản lý</Link>}
         {!back && <button type="button" className="rounded-lg p-2 hover:bg-white/10" onClick={() => logout.mutate()} aria-label="Đăng xuất"><Icon name="logout" /></button>}
       </header>
       <div className="space-y-3 p-3">{children}</div>
@@ -43,12 +43,12 @@ export function DriverHome() {
       {q.isPending ? <Spinner full /> : !q.data ? <ErrorBox error={q.error} /> : q.data.length === 0 ? <Empty icon="bus">Bạn chưa được xếp chuyến nào trong 7 ngày tới.</Empty> : days.map((d) => (
         <section key={d}>
           <h2 className="mb-2 mt-2 text-sm font-semibold text-slate-600">{d === today() ? "Hôm nay · " : ""}{fmtDay(d)}</h2>
-          <ul className="space-y-2">
+          <ul className="stagger space-y-2">
             {q.data.filter((t) => t.date === d).map((t) => (
               <li key={t.id}>
-                <Link to={`/driver/trips/${t.id}`} className="card block p-4 active:bg-slate-50">
+                <Link to={`/driver/trips/${t.id}`} className="card card-hover block p-4 active:scale-[0.99]">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xl font-semibold tabular-nums">{t.departTime}</span>
+                    <span className="text-2xl font-bold tracking-tight tabular-nums text-slate-900">{t.departTime}</span>
                     <span className={`badge ${STATUS_TONE[t.status]}`}>{STATUS_LABEL[t.status]}</span>
                   </div>
                   <div className="font-medium">{t.route}</div>
@@ -96,7 +96,7 @@ export function DriverTrip() {
           <span className={`badge ${STATUS_TONE[trip.status]}`}>{STATUS_LABEL[trip.status]}</span>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-3 text-center">
-          <div className="rounded-lg bg-brand-50 py-2"><div className="text-2xl font-semibold tabular-nums text-brand-800">{boarded}/{confirmed.length}</div><div className="text-xs text-slate-600">khách đã lên</div></div>
+          <div className="rounded-xl bg-ok-50 py-2"><div className="text-2xl font-semibold tabular-nums text-ok-800">{boarded}/{confirmed.length}</div><div className="text-xs text-slate-600">khách đã lên</div></div>
           <div className="rounded-lg bg-accent-100 py-2"><div className="text-2xl font-semibold tabular-nums text-accent-800">{money(toCollect)}</div><div className="text-xs text-slate-600">còn phải thu</div></div>
         </div>
         {n && <button type="button" className="btn-primary mt-3 w-full py-3 text-base" disabled={act.isPending} onClick={() => act.mutate({ url: "/status", body: { status: n.to } })}>{n.label}</button>}
@@ -111,11 +111,11 @@ export function DriverTrip() {
       {list.length === 0 ? <Empty icon="users">{filter === "waiting" ? "Khách đã lên đủ." : "Chuyến chưa có khách."}</Empty> : groups.map((g) => (
         <section key={g}>
           <h2 className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-700"><Icon name="pin" className="size-4" />{g} · {list.find((p) => (p.pickup ?? "Bến xuất phát") === g)?.pickupTime}</h2>
-          <ul className="space-y-2">
+          <ul className="stagger space-y-2">
             {list.filter((p) => (p.pickup ?? "Bến xuất phát") === g).map((p) => (
-              <li key={p.ticketId} className={`card p-3 ${p.boarded ? "border-brand-200 bg-brand-50" : ""}`}>
+              <li key={p.ticketId} className={`card p-3 transition-colors duration-300 ${p.boarded ? "border-ok-200 bg-ok-50" : ""}`}>
                 <div className="flex items-start gap-3">
-                  <div className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-slate-100 font-semibold">{p.seat}</div>
+                  <div className={`flex size-11 shrink-0 items-center justify-center rounded-xl font-semibold transition-colors duration-300 ${p.boarded ? "bg-ok-600 text-white" : "bg-slate-100"}`}>{p.seat}</div>
                   <div className="min-w-0 flex-1">
                     <div className="font-medium">{p.name}</div>
                     <a href={`tel:${p.phone}`} className="text-sm text-brand-700">{fmtPhone(p.phone)}</a>
@@ -124,7 +124,7 @@ export function DriverTrip() {
                   </div>
                   {p.status !== "HOLD" && (
                     <button type="button" aria-pressed={p.boarded} disabled={act.isPending} onClick={() => act.mutate({ url: `/tickets/${p.ticketId}/board`, body: { boarded: !p.boarded } })}
-                      className={`btn min-w-24 ${p.boarded ? "bg-brand-600 text-white" : "border border-slate-300 bg-white text-slate-700"}`}>
+                      className={`btn min-w-24 ${p.boarded ? "animate-pop bg-ok-600 text-white" : "border border-slate-300 bg-white text-slate-700 shadow-xs"}`}>
                       {p.boarded ? "✓ Đã lên" : "Lên xe"}
                     </button>
                   )}
