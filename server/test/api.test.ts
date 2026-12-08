@@ -17,31 +17,33 @@ describe("đăng nhập và quyền", () => {
     const { org, driver } = await setup();
     const agent = await login((await makeUser(org.id, "AGENT")).phone);
     expect((await agent.post("/api/admin/vehicles").send({ plate: "51B-999.99", layoutId: 1 })).status).toBe(403);
-    expect((await agent.get(`/api/admin/report?from=${vnDate()}&to=${vnDate()}`)).status).toBe(403);
+    expect((await agent.get("/api/admin/staff")).status).toBe(403);
+    // văn phòng = phòng vé kiêm kế toán: xem được lãi lỗ
+    expect((await agent.get(`/api/admin/report?from=${vnDate()}&to=${vnDate()}`)).status).toBe(200);
     const d = await login(driver.phone);
     expect((await d.get("/api/admin/trips")).status).toBe(403);
     expect((await d.get("/api/driver/trips")).status).toBe(200);
   });
   it("một người nhiều vai trò: quyền là hợp, vào được cả quản lý và app tài xế", async () => {
     const { org, as } = await setup();
-    const u = await makeUser(org.id, ["AGENT", "DRIVER"]);
+    const u = await makeUser(org.id, "DRIVER");
     const x = await login(u.phone);
-    const me = (await x.get("/api/auth/me")).body;
-    expect(me).toMatchObject({ roles: ["AGENT", "DRIVER"], roleLabel: "Phòng vé · Tài xế", crew: true, staff: true, perms: ["tickets"] });
-    expect((await x.get("/api/driver/trips")).status).toBe(200);
-    expect((await x.get(`/api/admin/report?from=${vnDate()}&to=${vnDate()}`)).status).toBe(403);
-    // có trong danh sách tổ lái, xếp lái được
-    expect((await as.get("/api/admin/crew")).body.map((c: { id: number }) => c.id)).toContain(u.id);
-    // chủ nhà xe đổi vai trò: thêm kế toán thì xem được lãi lỗ
-    const r = await as.patch(`/api/admin/staff/${u.id}`).send({ roles: ["ACCOUNTANT", "DRIVER", "AGENT"] });
+    expect((await x.get("/api/admin/trips")).status).toBe(403);
+    // chủ nhà xe ghép thêm văn phòng (thứ tự gửi lên không quan trọng)
+    const r = await as.patch(`/api/admin/staff/${u.id}`).send({ roles: ["DRIVER", "AGENT"] });
     expect(r.status).toBe(200);
-    expect(r.body.roles).toEqual(["AGENT", "ACCOUNTANT", "DRIVER"]);
+    expect(r.body.roles).toEqual(["AGENT", "DRIVER"]);
+    const me = (await x.get("/api/auth/me")).body;
+    expect(me).toMatchObject({ roles: ["AGENT", "DRIVER"], roleLabel: "Văn phòng · Tài xế, phụ xe", crew: true, staff: true, perms: ["tickets", "finance", "expenses", "partners"] });
+    expect((await x.get("/api/driver/trips")).status).toBe(200);
     expect((await x.get(`/api/admin/report?from=${vnDate()}&to=${vnDate()}`)).status).toBe(200);
+    // vẫn trong danh sách tổ lái
+    expect((await as.get("/api/admin/crew")).body.map((c: { id: number }) => c.id)).toContain(u.id);
   });
   it("bộ vai trò không hợp lệ bị từ chối; không tự đổi vai trò của mình", async () => {
     const { org, as, owner } = await setup();
     const u = await makeUser(org.id, "AGENT");
-    for (const roles of [[], ["DRIVER", "ASSISTANT"], ["OWNER", "DISPATCHER"]]) {
+    for (const roles of [[], ["OWNER", "AGENT"], ["PARTNER"]]) {
       expect((await as.patch(`/api/admin/staff/${u.id}`).send({ roles })).status).toBe(400);
     }
     expect((await as.patch(`/api/admin/staff/${owner.id}`).send({ roles: ["OWNER", "DRIVER"] })).status).toBe(400);
@@ -249,9 +251,10 @@ describe("cộng tác viên", () => {
 
     const r = (await as.get(`/api/admin/report?from=${vnDate()}&to=${tomorrow()}`)).body;
     expect(r.byCategory).toEqual(expect.arrayContaining([expect.objectContaining({ key: "PARTNER", amount: 30_000 })]));
-    // phòng vé không quản lý CTV được nhưng chọn được CTV khi bán
+    // văn phòng (phòng vé kiêm kế toán) quản lý được CTV và chọn CTV khi bán; tài xế thì không
     const agent = await login((await makeUser(org.id, "AGENT")).phone);
-    expect((await agent.get("/api/admin/partners")).status).toBe(403);
+    expect((await agent.get("/api/admin/partners")).status).toBe(200);
+    expect((await (await login((await makeUser(org.id, "DRIVER")).phone)).get("/api/admin/partners")).status).toBe(403);
     expect((await agent.get("/api/admin/partners/options")).body).toEqual([expect.objectContaining({ id: p.id, commission: 30_000 })]);
   });
 

@@ -138,7 +138,7 @@ export async function report(orgId: number, q: z.infer<typeof reportQuery>) {
   };
 }
 
-/** Tổng quan hôm nay cho chủ xe / điều hành. */
+/** Tổng quan hôm nay cho chủ xe. */
 export async function dashboard(orgId: number) {
   const today = vnDate();
   const day = dbDate(today);

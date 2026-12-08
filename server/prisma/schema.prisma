@@ -8,14 +8,12 @@ datasource db {
 }
 
 /// Vai trò cố định; một người có thể giữ nhiều vai trò (User.roles). OWNER: chủ nhà xe, toàn quyền.
-/// DRIVER / ASSISTANT dùng app tài xế; người vừa có vai trò quản lý vừa là tài xế dùng được cả hai.
+/// AGENT: văn phòng (phòng vé kiêm kế toán). DRIVER: tài xế, phụ xe, dùng app tài xế; lái hay phụ do từng chuyến (TripCrew.role).
+/// Người vừa có vai trò quản lý vừa là tài xế dùng được cả hai.
 enum Role {
   OWNER
-  DISPATCHER
   AGENT
-  ACCOUNTANT
   DRIVER
-  ASSISTANT
   /// cộng tác viên bán vé: chỉ vào app /ctv, tài khoản gắn với một Partner
   PARTNER
 }

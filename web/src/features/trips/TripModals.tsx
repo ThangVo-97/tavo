@@ -30,11 +30,13 @@ export function AssignModal({ trip, onClose }: { trip: Trip; onClose: () => void
     ...(departTime !== trip.departTime ? { departTime } : {}),
   }), "Đã lưu chuyến");
   const cancel = useTicketAction(() => api.post(`/admin/trips/${trip.id}/status`, { status: "CANCELLED" }), "Đã hủy chuyến");
-  const drivers = crew.data?.filter((c) => c.roles.includes("DRIVER")) ?? [];
-  const helpers = crew.data ?? [];
+  // tài xế, phụ xe chung một vai trò; ai chưa có GPLX vẫn chọn lái được nhưng có cảnh báo
+  const drivers = crew.data ?? [];
+  const helpers = drivers;
   const v = vehicles.data?.find((x) => x.id === vehicleId);
   const licenseWarn = (id: number | "") => {
     const d = drivers.find((x) => x.id === id);
+    if (d && !d.licenseNo && !d.licenseExpiry) return "Người này chưa có GPLX";
     return d?.licenseExpiry && d.licenseExpiry < trip.date ? `GPLX hết hạn ${d.licenseExpiry.split("-").reverse().join("/")}` : undefined;
   };
   return (
@@ -53,19 +55,19 @@ export function AssignModal({ trip, onClose }: { trip: Trip; onClose: () => void
             <Field label="Tài xế chính" error={licenseWarn(driverId)}>
               <select className="input" value={driverId} onChange={(e) => setDriverId(e.target.value ? Number(e.target.value) : "")}>
                 <option value="">Chưa chọn</option>
-                {drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                {drivers.map((d) => <option key={d.id} value={d.id}>{d.name}{d.licenseNo || d.licenseExpiry ? "" : " (chưa có GPLX)"}</option>)}
               </select>
             </Field>
             <Field label="Tài xế thứ hai" hint="Tuyến dài, chạy đêm" error={licenseWarn(driver2)}>
               <select className="input" value={driver2} onChange={(e) => setDriver2(e.target.value ? Number(e.target.value) : "")}>
                 <option value="">Không có</option>
-                {drivers.filter((d) => d.id !== driverId).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                {drivers.filter((d) => d.id !== driverId).map((d) => <option key={d.id} value={d.id}>{d.name}{d.licenseNo || d.licenseExpiry ? "" : " (chưa có GPLX)"}</option>)}
               </select>
             </Field>
             <Field label="Phụ xe">
               <select className="input" value={helperId} onChange={(e) => setHelperId(e.target.value ? Number(e.target.value) : "")}>
                 <option value="">Không có</option>
-                {helpers.filter((d) => d.id !== driverId && d.id !== driver2).map((d) => <option key={d.id} value={d.id}>{d.name}{d.roles.includes("DRIVER") ? " (tài xế)" : ""}</option>)}
+                {helpers.filter((d) => d.id !== driverId && d.id !== driver2).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
               </select>
             </Field>
             <Field label="Giờ xuất bến" hint={trip.status !== "SCHEDULED" ? "Chuyến đã đón khách, không đổi giờ" : undefined}>

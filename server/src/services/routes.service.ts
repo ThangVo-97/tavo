@@ -100,7 +100,7 @@ export async function createSchedule(actor: User, input: z.infer<typeof schedule
 
 /**
  * Sửa lịch chạy chỉ áp dụng cho chuyến tạo sau này. Chuyến chưa bán vé nào từ hôm nay trở đi được xóa để tạo lại theo lịch mới;
- * chuyến đã có vé giữ nguyên, điều hành sửa tay.
+ * chuyến đã có vé giữ nguyên, chủ xe sửa tay.
  */
 export async function updateSchedule(actor: User, id: number, input: z.infer<typeof schedulePatch>) {
   const before = await prisma.schedule.findFirstOrThrow({ where: { id, orgId: actor.orgId }, include: { route: true } });

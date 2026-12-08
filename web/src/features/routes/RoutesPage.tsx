@@ -147,7 +147,7 @@ function ScheduleModal({ route, s, onClose }: { route: Route; s: Schedule | null
           </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Xe mặc định" hint="Điều hành đổi xe từng chuyến ở Điều xe">
+          <Field label="Xe mặc định" hint="Đổi xe từng chuyến ở Điều xe">
             <select className="input" value={vehicleId} onChange={(e) => pickVehicle(e.target.value ? Number(e.target.value) : "")}>
               <option value="">Chọn sau</option>
               {vehicles.data?.filter((v) => v.status !== "RETIRED").map((v) => <option key={v.id} value={v.id}>{v.plate} · {v.seatCount} chỗ</option>)}

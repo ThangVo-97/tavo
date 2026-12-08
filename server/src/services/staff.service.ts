@@ -43,7 +43,7 @@ export async function list(orgId: number) {
 
 /** Tài xế, phụ xe đang làm (để chọn khi điều xe). */
 export async function crewOptions(orgId: number) {
-  const users = await prisma.user.findMany({ where: { orgId, active: true, roles: { hasSome: ["DRIVER", "ASSISTANT"] } }, orderBy: { name: "asc" } });
+  const users = await prisma.user.findMany({ where: { orgId, active: true, roles: { has: "DRIVER" } }, orderBy: { name: "asc" } });
   return users.map(view);
 }
 

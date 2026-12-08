@@ -5,27 +5,22 @@ export type Perm = "fleet" | "dispatch" | "tickets" | "finance" | "expenses" | "
 
 const ALL: Perm[] = ["fleet", "dispatch", "tickets", "finance", "expenses", "staff", "settings", "partners"];
 
-export const ROLES: Role[] = ["OWNER", "DISPATCHER", "AGENT", "ACCOUNTANT", "DRIVER", "ASSISTANT", "PARTNER"];
+export const ROLES: Role[] = ["OWNER", "AGENT", "DRIVER", "PARTNER"];
 /** Vai trò chọn ở trang Nhân viên. Tài khoản cộng tác viên tạo ở trang Cộng tác viên. */
 export const STAFF_ROLES: Role[] = ROLES.filter((r) => r !== "PARTNER");
 
 export const ROLE_PERMS: Record<Role, Perm[]> = {
   OWNER: ALL,
-  DISPATCHER: ["fleet", "dispatch", "tickets", "expenses", "partners"],
-  AGENT: ["tickets"],
-  ACCOUNTANT: ["finance", "expenses", "partners"],
+  /** văn phòng: phòng vé kiêm kế toán */
+  AGENT: ["tickets", "finance", "expenses", "partners"],
   DRIVER: [],
-  ASSISTANT: [],
   PARTNER: [],
 };
 
 export const ROLE_LABEL: Record<Role, string> = {
   OWNER: "Chủ nhà xe",
-  DISPATCHER: "Điều hành",
-  AGENT: "Phòng vé",
-  ACCOUNTANT: "Kế toán",
-  DRIVER: "Tài xế",
-  ASSISTANT: "Phụ xe",
+  AGENT: "Văn phòng",
+  DRIVER: "Tài xế, phụ xe",
   PARTNER: "Cộng tác viên",
 };
 
@@ -40,7 +35,7 @@ export const PERM_LABEL: Record<Perm, string> = {
   partners: "Quản lý cộng tác viên",
 };
 
-const CREW: Role[] = ["DRIVER", "ASSISTANT"];
+const CREW: Role[] = ["DRIVER"];
 
 /** Sắp theo thứ tự cố định, bỏ trùng. */
 export const sortRoles = (rs: Role[]) => ROLES.filter((r) => rs.includes(r));
@@ -59,7 +54,6 @@ export function checkRoles(rs: Role[]): Role[] | string {
   const out = sortRoles(rs);
   if (!out.length) return "Chọn ít nhất một vai trò";
   if (out.includes("PARTNER")) return "Tài khoản cộng tác viên tạo ở trang Cộng tác viên";
-  if (out.includes("DRIVER") && out.includes("ASSISTANT")) return "Tài xế đã làm được phụ xe, chỉ chọn một trong hai";
-  if (out.includes("OWNER") && out.some((r) => r !== "OWNER" && !CREW.includes(r))) return "Chủ nhà xe đã có toàn quyền quản lý, chỉ ghép thêm tài xế hoặc phụ xe";
+  if (out.includes("OWNER") && out.some((r) => r !== "OWNER" && !CREW.includes(r))) return "Chủ nhà xe đã có toàn quyền quản lý, chỉ ghép thêm tài xế, phụ xe";
   return out;
 }

@@ -15,7 +15,7 @@ npm run db:seed        # XÓA SẠCH database dev rồi tạo nhà xe mẫu
 npm run dev            # API :4100, web :5180
 ```
 
-Tài khoản mẫu (mật khẩu `123456`): chủ xe 0900000001, điều hành 0900000002, phòng vé 0900000003, kế toán 0900000004, tài xế 0900000011…0900000016 (0900000015 kiêm điều hành), phụ xe 0900000021, cộng tác viên 0900000031. Trang đặt vé của khách: http://localhost:5180/book/thao-chi
+Tài khoản mẫu (mật khẩu `123456`): chủ xe 0900000001, văn phòng 0900000003 và 0900000004, tài xế 0900000011…0900000016 (0900000015 kiêm văn phòng), phụ xe 0900000021 và 0900000022 (chưa có GPLX), cộng tác viên 0900000031. Trang đặt vé của khách: http://localhost:5180/book/thao-chi
 
 ## Kiểm tra
 
@@ -28,14 +28,12 @@ npm run test:e2e       # Playwright, database tavo_e2e, cổng 4300 / 5300
 
 ## Vai trò
 
-Một người có thể giữ nhiều vai trò (nhà xe nhỏ thường kiêm nhiệm), quyền là hợp quyền các vai trò. Chủ nhà xe chỉ ghép thêm tài xế hoặc phụ xe; tài xế đã làm được phụ xe. Người vừa có vai trò quản lý vừa là tài xế, phụ xe dùng được cả trang quản lý và app tài xế, chuyển qua lại bằng nút trên menu.
+Một người có thể giữ nhiều vai trò (nhà xe nhỏ thường kiêm nhiệm), quyền là hợp quyền các vai trò. Chủ nhà xe chỉ ghép thêm tài xế, phụ xe. Tài xế và phụ xe chung một vai trò, lái hay phụ chọn ở từng chuyến (xếp người chưa có GPLX lái thì có cảnh báo). Người vừa có vai trò quản lý vừa là tài xế, phụ xe dùng được cả trang quản lý và app tài xế, chuyển qua lại bằng nút trên menu.
 
 | Vai trò | Làm được |
 |---|---|
-| Chủ nhà xe | mọi thứ, kể cả nhân viên và cài đặt |
-| Điều hành | xe, sơ đồ ghế, tuyến, lịch chạy, điều xe, bán vé, ghi chi phí |
-| Phòng vé | bán, thu tiền, đổi, hủy vé |
-| Kế toán | chi phí, lãi lỗ, đối soát tiền |
+| Chủ nhà xe | mọi thứ: xe, sơ đồ ghế, tuyến, lịch chạy, điều xe, bán vé, chi phí, lãi lỗ, nhân viên, cài đặt |
+| Văn phòng | phòng vé kiêm kế toán: bán, thu tiền, đổi, hủy vé, chi phí, lãi lỗ, cộng tác viên |
 | Tài xế, phụ xe | app tài xế `/driver`: chuyến của mình, khách theo điểm đón, lên xe, thu tiền mặt, ghi chi phí dọc đường |
 | Cộng tác viên | app `/ctv` (nếu được cấp tài khoản): xem ghế trống, đặt vé cho khách, xem vé và hoa hồng của mình |
 

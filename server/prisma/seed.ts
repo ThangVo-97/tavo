@@ -41,25 +41,24 @@ async function main() {
     },
   });
   const hash = await bcrypt.hash(PASSWORD, 10);
-  type R = "OWNER" | "DISPATCHER" | "AGENT" | "ACCOUNTANT" | "DRIVER" | "ASSISTANT";
+  type R = "OWNER" | "AGENT" | "DRIVER";
   const user = (name: string, phone: string, role: R | R[], extra: object = {}) =>
     prisma.user.create({ data: { orgId: org.id, name, phone, roles: Array.isArray(role) ? role : [role], passwordHash: hash, ...extra } });
   const today = vnDate();
 
   const owner = await user("Phạm Quốc Bảo", "0900000001", "OWNER");
-  await user("Lê Thanh Tâm", "0900000002", "DISPATCHER");
   const agent = await user("Ngô Thu Hà", "0900000003", "AGENT");
-  await user("Đỗ Minh Châu", "0900000004", "ACCOUNTANT");
+  await user("Đỗ Minh Châu", "0900000004", "AGENT");
   const driverData = [
     ["Trần Văn Hùng", "0900000011", "FC", 300], ["Vũ Hữu Phước", "0900000012", "E", 7], ["Bùi Quốc Thịnh", "0900000013", "FC", 400],
     ["Đặng Văn Lực", "0900000014", "E", 200], ["Hoàng Minh Trí", "0900000015", "E", 500], ["Lý Văn Toàn", "0900000016", "FC", -3],
   ] as const;
   const drivers = [];
   for (const [name, phone, cls, days] of driverData) {
-    // 0900000015 vừa lái xe vừa điều hành: kiểm tra tài khoản ghép nhiều vai trò
-    drivers.push(await user(name, phone, phone === "0900000015" ? ["DISPATCHER", "DRIVER"] : "DRIVER", { licenseNo: `78${phone.slice(-6)}0000`, licenseClass: cls, licenseExpiry: dbDate(addDays(today, days)), tripPay: 450_000 }));
+    // 0900000015 vừa lái xe vừa làm văn phòng: kiểm tra tài khoản ghép nhiều vai trò
+    drivers.push(await user(name, phone, phone === "0900000015" ? ["AGENT", "DRIVER"] : "DRIVER", { licenseNo: `78${phone.slice(-6)}0000`, licenseClass: cls, licenseExpiry: dbDate(addDays(today, days)), tripPay: 450_000 }));
   }
-  const helpers = [await user("Dương Gia Khang", "0900000021", "ASSISTANT", { tripPay: 250_000 }), await user("Ngô Bảo Long", "0900000022", "ASSISTANT", { tripPay: 250_000 })];
+  const helpers = [await user("Dương Gia Khang", "0900000021", "DRIVER", { tripPay: 250_000 }), await user("Ngô Bảo Long", "0900000022", "DRIVER", { tripPay: 250_000 })];
 
   // cộng tác viên: một khách sạn có tài khoản tự đặt (0900000031), một đại lý vé, một người quen ở bến
   const ctvUser = await user("Khách sạn Hướng Dương", "0900000031", "PARTNER");
@@ -207,7 +206,7 @@ async function main() {
     [v[3].id, "MAINTENANCE", -4, 3_650_000, "Thay dầu, lọc gió, kiểm tra điều hòa"], [v[1].id, "INSURANCE", -12, 9_800_000, "Bảo hiểm trách nhiệm dân sự năm"],
   ];
   for (const [vehicleId, category, d, amount, note] of loose) await prisma.expense.create({ data: { orgId: org.id, date: dbDate(addDays(today, d)), category, amount, note, vehicleId, createdById: owner.id } });
-  await prisma.expense.create({ data: { orgId: org.id, date: dbDate(addDays(today, -7)), category: "SALARY", amount: 32_000_000, note: "Lương phòng vé, điều hành nửa tháng", createdById: owner.id } });
+  await prisma.expense.create({ data: { orgId: org.id, date: dbDate(addDays(today, -7)), category: "SALARY", amount: 32_000_000, note: "Lương văn phòng nửa tháng", createdById: owner.id } });
 
   // đã trả hoa hồng tuần trước cho hai CTV (một phần)
   await prisma.partnerPayout.create({ data: { orgId: org.id, partnerId: partners[0].id, amount: 600_000, note: "Chuyển khoản tuần trước", paidAt: atVn(addDays(today, -7), "17:00"), createdById: owner.id } });
@@ -216,7 +215,7 @@ async function main() {
   await prisma.auditLog.create({ data: { orgId: org.id, userId: owner.id, action: "seed", summary: "Tạo dữ liệu mẫu" } });
   const counts = { trips: await prisma.trip.count(), bookings: await prisma.booking.count(), tickets: await prisma.ticket.count({ where: { active: true } }) };
   console.log(`Xong: ${org.name}`, counts);
-  console.log(`Đăng nhập: chủ xe 0900000001, điều hành 0900000002, phòng vé 0900000003, kế toán 0900000004, tài xế 0900000011, cộng tác viên 0900000031 (mật khẩu: ${PASSWORD})`);
+  console.log(`Đăng nhập: chủ xe 0900000001, văn phòng 0900000003 / 0900000004, tài xế 0900000011, phụ xe 0900000021, cộng tác viên 0900000031 (mật khẩu: ${PASSWORD})`);
   console.log("Trang đặt vé của khách: /book/thao-chi");
 }
 

@@ -11,23 +11,16 @@ import type { Staff } from "../fleet/types";
 import { PhoneInput } from "../../components/PhoneInput";
 
 const ROLES: { v: Role; label: string; help: string }[] = [
-  { v: "OWNER", label: "Chủ nhà xe", help: "Toàn quyền, kể cả nhân viên và cài đặt" },
-  { v: "DISPATCHER", label: "Điều hành", help: "Xe, tuyến, lịch chạy, điều xe, bán vé, ghi chi phí" },
-  { v: "AGENT", label: "Phòng vé", help: "Bán vé, thu tiền, đổi / hủy vé" },
-  { v: "ACCOUNTANT", label: "Kế toán", help: "Chi phí, lãi lỗ, đối soát tiền" },
-  { v: "DRIVER", label: "Tài xế", help: "App tài xế: chuyến của mình, danh sách khách, thu tiền, ghi chi phí" },
-  { v: "ASSISTANT", label: "Phụ xe", help: "Như tài xế, không được xếp lái" },
+  { v: "OWNER", label: "Chủ nhà xe", help: "Toàn quyền: xe, tuyến, điều xe, bán vé, tiền, nhân viên, cài đặt" },
+  { v: "AGENT", label: "Văn phòng", help: "Phòng vé kiêm kế toán: bán vé, thu tiền, đổi / hủy vé, chi phí, lãi lỗ, cộng tác viên" },
+  { v: "DRIVER", label: "Tài xế, phụ xe", help: "App tài xế: chuyến của mình, danh sách khách, thu tiền, ghi chi phí. Lái hay phụ xe chọn ở từng chuyến" },
 ];
-const MANAGE: Role[] = ["DISPATCHER", "AGENT", "ACCOUNTANT"];
-
-/** Tick một vai trò, giữ bộ vai trò hợp lệ: chủ nhà xe đã đủ quyền quản lý, tài xế đã làm được phụ xe. */
+/** Tick một vai trò, giữ bộ vai trò hợp lệ: chủ nhà xe đã đủ quyền quản lý nên không ghép với văn phòng. */
 function toggleRole(rs: Role[], r: Role, on: boolean): Role[] {
   if (!on) return rs.filter((x) => x !== r);
   let next = [...rs, r];
-  if (r === "OWNER") next = next.filter((x) => !MANAGE.includes(x));
-  if (MANAGE.includes(r)) next = next.filter((x) => x !== "OWNER");
-  if (r === "DRIVER") next = next.filter((x) => x !== "ASSISTANT");
-  if (r === "ASSISTANT") next = next.filter((x) => x !== "DRIVER");
+  if (r === "OWNER") next = next.filter((x) => x !== "AGENT");
+  if (r === "AGENT") next = next.filter((x) => x !== "OWNER");
   return ROLES.map((x) => x.v).filter((x) => next.includes(x));
 }
 
@@ -73,9 +66,8 @@ function StaffModal({ u, onClose }: { u: Staff | null; onClose: () => void }) {
   });
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
   const driver = f.roles.includes("DRIVER");
-  const crew = driver || f.roles.includes("ASSISTANT");
   const body = {
-    name: f.name, phone: f.phone, roles: f.roles, active: f.active, tripPay: crew ? f.tripPay || 0 : 0, ...(f.password ? { password: f.password } : {}),
+    name: f.name, phone: f.phone, roles: f.roles, active: f.active, tripPay: driver ? f.tripPay || 0 : 0, ...(f.password ? { password: f.password } : {}),
     licenseNo: driver ? f.licenseNo || null : null, licenseClass: driver ? f.licenseClass || null : null, licenseExpiry: driver ? f.licenseExpiry || null : null,
   };
   const save = useSave(() => (u ? api.patch(`/admin/staff/${u.id}`, body) : api.post("/admin/staff", body)), ["staff", "crew"]);
@@ -102,12 +94,12 @@ function StaffModal({ u, onClose }: { u: Staff | null; onClose: () => void }) {
         </fieldset>
         {driver && (
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Số GPLX"><input className="input" value={f.licenseNo} onChange={(e) => set({ licenseNo: e.target.value })} /></Field>
+            <Field label="Số GPLX" hint="Phụ xe không lái thì để trống"><input className="input" value={f.licenseNo} onChange={(e) => set({ licenseNo: e.target.value })} /></Field>
             <Field label="Hạng"><input className="input" value={f.licenseClass} onChange={(e) => set({ licenseClass: e.target.value.toUpperCase() })} placeholder="E, FC" /></Field>
             <Field label="Hạn GPLX"><input type="date" className="input" value={f.licenseExpiry} onChange={(e) => set({ licenseExpiry: e.target.value })} /></Field>
           </div>
         )}
-        {crew && <Field label="Tiền công mỗi chuyến" hint="Tính vào chi phí của chuyến khi chuyến đã chạy"><MoneyInput value={f.tripPay} onChange={(v) => set({ tripPay: v })} aria-label="Tiền công mỗi chuyến" /></Field>}
+        {driver && <Field label="Tiền công mỗi chuyến" hint="Tính vào chi phí của chuyến khi chuyến đã chạy"><MoneyInput value={f.tripPay} onChange={(v) => set({ tripPay: v })} aria-label="Tiền công mỗi chuyến" /></Field>}
         <Field label={u ? "Đặt lại mật khẩu" : "Mật khẩu ban đầu"} hint={u ? "Bỏ trống để giữ mật khẩu cũ" : "Ít nhất 6 ký tự. Gửi cho nhân viên, họ tự đổi sau."}>
           <input className="input" type="text" autoComplete="new-password" value={f.password} onChange={(e) => set({ password: e.target.value })} required={!u} minLength={6} />
         </Field>

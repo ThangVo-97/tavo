@@ -28,7 +28,7 @@ export const api = {
   del: <T>(url: string) => call<T>("DELETE", url),
 };
 
-export type Role = "OWNER" | "DISPATCHER" | "AGENT" | "ACCOUNTANT" | "DRIVER" | "ASSISTANT" | "PARTNER";
+export type Role = "OWNER" | "AGENT" | "DRIVER" | "PARTNER";
 export type Perm = "fleet" | "dispatch" | "tickets" | "finance" | "expenses" | "staff" | "settings" | "partners";
 /** crew: vào được app tài xế; staff: vào được khu vực quản lý (có thể cả hai); partner: tài khoản cộng tác viên, chỉ vào /ctv. */
 export type Me = { id: number; name: string; phone: string; roles: Role[]; roleLabel: string; crew: boolean; staff: boolean; partner: boolean; perms: Perm[]; org: { id: number; name: string; publicSlug: string } };

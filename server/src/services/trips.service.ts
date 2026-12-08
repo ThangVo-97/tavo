@@ -72,7 +72,8 @@ function tripView(t: TripFull, conflicts: string[] = []) {
       for (const w of docWarnings(t.vehicle, date)) if (w.days < 0) warnings.push(`${t.vehicle.plate}: ${w.doc} hết hạn ${fmtDay(w.date)}`);
     }
     for (const c of t.crew) {
-      if (c.user.licenseExpiry && c.role === "DRIVER" && dateStr(c.user.licenseExpiry) < date) warnings.push(`GPLX của ${c.user.name} hết hạn`);
+      if (c.role === "DRIVER" && !c.user.licenseNo && !c.user.licenseExpiry) warnings.push(`${c.user.name} lái xe nhưng chưa có GPLX`);
+      else if (c.user.licenseExpiry && c.role === "DRIVER" && dateStr(c.user.licenseExpiry) < date) warnings.push(`GPLX của ${c.user.name} hết hạn`);
       if (!c.user.active) warnings.push(`${c.user.name} đã nghỉ làm`);
     }
     warnings.push(...conflicts);
@@ -228,9 +229,8 @@ export async function update(actor: User, id: number, input: z.infer<typeof trip
     if (input.crew) {
       const ids = [...new Set(input.crew.map((c) => c.userId))];
       if (ids.length !== input.crew.length) throw new HttpError(400, "Một người chỉ nhận một vai trên chuyến");
-      const users = await tx.user.findMany({ where: { id: { in: ids }, orgId: actor.orgId, roles: { hasSome: ["DRIVER", "ASSISTANT"] } } });
-      if (users.length !== ids.length) throw new HttpError(400, "Chỉ xếp tài xế hoặc phụ xe của nhà xe");
-      for (const c of input.crew) if (c.role === "DRIVER" && !users.find((u) => u.id === c.userId)!.roles.includes("DRIVER")) throw new HttpError(400, "Phụ xe không lái được, chọn người có vai trò Tài xế");
+      const users = await tx.user.findMany({ where: { id: { in: ids }, orgId: actor.orgId, roles: { has: "DRIVER" } } });
+      if (users.length !== ids.length) throw new HttpError(400, "Chỉ xếp tài xế, phụ xe của nhà xe");
       await tx.tripCrew.deleteMany({ where: { tripId: id } });
       await tx.tripCrew.createMany({ data: input.crew.map((c) => ({ tripId: id, userId: c.userId, role: c.role })) });
       changes.push(`tổ lái ${users.map((u) => u.name).join(", ") || "trống"}`);
