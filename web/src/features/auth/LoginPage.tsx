@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Navigate } from "react-router-dom";
-import { api, type Me } from "../../lib/api";
+import { api, homeOf, type Me } from "../../lib/api";
 import { useMe } from "../../lib/session";
 import { Logo } from "../../components/Shell";
 import { Icon } from "../../components/Icon";
 import { ErrorBox, Field } from "../../components/ui";
+import { PhoneInput } from "../../components/PhoneInput";
 
 export function LoginPage() {
   const me = useMe();
@@ -16,7 +17,7 @@ export function LoginPage() {
     mutationFn: () => api.post<Me>("/auth/login", { phone, password }),
     onSuccess: (u) => qc.setQueryData(["me"], u),
   });
-  if (me.data) return <Navigate to={me.data.staff ? "/" : "/driver"} replace />;
+  if (me.data) return <Navigate to={homeOf(me.data)} replace />;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     m.mutate();
@@ -52,7 +53,7 @@ export function LoginPage() {
             <h2 className="text-xl font-bold tracking-tight text-slate-900">Đăng nhập</h2>
             <p className="mt-1 text-sm text-slate-500">Dùng số điện thoại nhà xe đã cấp cho bạn.</p>
           </div>
-          <Field label="Số điện thoại"><input className="input" inputMode="tel" autoComplete="username" value={phone} onChange={(e) => setPhone(e.target.value)} required /></Field>
+          <Field label="Số điện thoại"><PhoneInput autoComplete="username" value={phone} onChange={setPhone} required /></Field>
           <Field label="Mật khẩu"><input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
           {m.error && <div className="animate-fade-up"><ErrorBox error={m.error} /></div>}
           <button className="btn-primary w-full py-2.5" disabled={m.isPending}>

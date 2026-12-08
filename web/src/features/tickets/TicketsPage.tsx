@@ -2,13 +2,14 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api";
-import { fmtDay, fmtPhone, money, today } from "../../lib/format";
+import { callName, fmtDay, fmtPhone, money, today } from "../../lib/format";
 import { Icon } from "../../components/Icon";
 import { SeatMap, SeatSummary, type SeatCell } from "../../components/SeatMap";
 import { DateNav, Empty, ErrorBox, PageTitle, Segmented, Spinner, useToast, CountUp } from "../../components/ui";
 import { useBoard, useSeatMap, useTripBookings } from "../trips/hooks";
 import { BOOKING_LABEL, BOOKING_TONE, STATUS_LABEL, type Booking, type Trip } from "../trips/types";
 import { BookingModal } from "./BookingModal";
+import { MultiDay } from "./MultiDay";
 import { SellPanel } from "./SellPanel";
 import { TripList } from "./TripList";
 
@@ -27,11 +28,28 @@ export function TicketsPage() {
     return n;
   }, { replace: true });
   const [open, setOpen] = useState<number | null>(null);
+  const multi = params.get("view") === "days";
+  const setView = (v: "day" | "days") => setParams((p) => {
+    const n = new URLSearchParams(p);
+    if (v === "days") n.set("view", "days"); else n.delete("view");
+    return n;
+  }, { replace: true });
+  /** bấm một ô ở bảng nhiều ngày: mở ngày đó, chọn chuyến đó */
+  const pick = (d: string, id: number) => setParams((p) => {
+    const n = new URLSearchParams(p);
+    n.delete("view");
+    n.set("date", d);
+    n.set("trip", String(id));
+    return n;
+  });
   return (
     <div>
-      <PageTitle title="Bán vé" sub={fmtDay(date)} actions={<BookingSearch onOpen={setOpen} />} />
-      <div className="mb-4"><DateNav value={date} onChange={(d) => set("date", d)} /></div>
-      {board.isPending ? <Spinner full /> : !board.data ? <ErrorBox error={board.error} /> : trips.length === 0 ? (
+      <PageTitle title="Bán vé" sub={multi ? "Chỗ trống nhiều ngày: bấm một ô để mở sơ đồ ghế" : fmtDay(date)} actions={<BookingSearch onOpen={setOpen} />} />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Segmented value={multi ? "days" : "day"} onChange={setView} options={[{ value: "day", label: "Theo ngày" }, { value: "days", label: "Nhiều ngày" }]} />
+        {!multi && <DateNav value={date} onChange={(d) => set("date", d)} />}
+      </div>
+      {multi ? <MultiDay from={date} onFrom={(d) => set("date", d)} onPick={pick} /> : board.isPending ? <Spinner full /> : !board.data ? <ErrorBox error={board.error} /> : trips.length === 0 ? (
         <Empty icon="ticket">Ngày này chưa có chuyến nào. Thêm lịch chạy ở mục Tuyến, lịch chạy hoặc thêm chuyến tăng cường ở Điều xe.</Empty>
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
@@ -57,8 +75,8 @@ function TripDesk({ trip, onOpen }: { trip: Trip; onOpen: (bookingId: number) =>
   const cells: SeatCell[] = map.data.seats.map((s) => ({
     ...s,
     state: !s.ticket ? "free" : s.ticket.status === "HOLD" ? "hold" : s.ticket.status === "PAID" ? "paid" : "booked",
-    sub: s.ticket?.name.split(" ").slice(-1)[0], boarded: s.ticket?.boarded,
-    tip: s.ticket ? [s.ticket.name, fmtPhone(s.ticket.phone), `Đón: ${s.ticket.pickup ?? "bến xuất phát"}`, ...(s.ticket.note ? [s.ticket.note] : [])] : undefined,
+    sub: s.ticket ? callName(s.ticket.salutation, s.ticket.name) : undefined, phone: s.ticket?.phone, boarded: s.ticket?.boarded,
+    tip: s.ticket ? [callName(s.ticket.salutation, s.ticket.name, true), fmtPhone(s.ticket.phone), `Đón: ${s.ticket.pickup ?? "bến xuất phát"}`, ...(s.ticket.partner ? [`Qua CTV: ${s.ticket.partner}`] : []), ...(s.ticket.note ? [s.ticket.note] : [])] : undefined,
   }));
   const tap = (s: SeatCell) => {
     const t = map.data.seats.find((x) => x.code === s.code)?.ticket;
@@ -97,7 +115,12 @@ function TripDesk({ trip, onOpen }: { trip: Trip; onOpen: (bookingId: number) =>
             <SeatSummary seats={cells} picked={picked.length} />
             <SeatMap {...map.data.layout} seats={cells} selected={new Set(picked)} onSeat={tap} />
           </div>
-          {picked.length > 0 && <div className="animate-fade-up"><SellPanel key={picked.join()} trip={trip} seats={[...picked].sort()} onClear={() => setPicked([])} onDone={(b) => { setPicked([]); onOpen(b.id); }} /></div>}
+          {picked.length > 0 && <div className="animate-fade-up"><SellPanel key={picked.join()} trip={trip} seats={[...picked].sort()} onClear={() => setPicked([])} onDone={(b) => {
+            setPicked([]);
+            // bán xong chỉ báo, không mở vé (đặt chỗ thu sau thì thu khi lên xe hoặc khách chuyển khoản sau); muốn xem thì bấm vào ghế
+            const who = `ghế ${b.seats.map((s) => s.code).join(", ")} cho ${callName(b.salutation, b.name)}`;
+            toast(b.status === "PAID" ? `Đã bán ${who}, đã thu ${b.payMethod === "TRANSFER" ? "chuyển khoản" : "tiền mặt"}` : `Đã đặt ${who}, thu sau`);
+          }} /></div>}
           {picked.length === 0 && onSale && <p className="text-center text-sm text-slate-500">Bấm ghế trống để bán, bấm ghế đã có người để xem vé.</p>}
         </>
       ) : <PassengerList tripId={trip.id} onOpen={onOpen} />}

@@ -12,12 +12,18 @@ test("phòng vé bán 2 vé thu tiền mặt, hủy 1 ghế hoàn tiền", async
   await free.nth(0).click();
   await page.getByRole("button", { name: `Ghế ${b}`, exact: true }).click();
   await page.getByLabel("Số điện thoại").fill("0988 111 222");
+  await expect(page.getByLabel("Số điện thoại")).toHaveValue("0988111222"); // chỉ giữ chữ số
+  await page.getByRole("radio", { name: "Anh" }).check();
   await page.getByLabel("Tên khách").fill("trần e hai e");
   await noOverflow(page);
   await page.getByRole("button", { name: "Thu tiền mặt" }).click();
+  await expect(page.getByText(`Đã bán ghế ${[a, b].sort().join(", ")} cho anh E, đã thu tiền mặt`)).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0); // bán xong không tự mở vé
+  await page.getByRole("button", { name: `Ghế ${a},`, exact: false }).click();
   const dlg = page.getByRole("dialog");
+  await expect(dlg).not.toContainText("Đã lên xe"); // xe chưa đón khách
   await expect(dlg).toContainText("Đã thu tiền");
-  await expect(dlg).toContainText("Trần E Hai E");
+  await expect(dlg).toContainText("Anh Trần E Hai E");
   await dlg.getByRole("button", { name: "Hủy vé" }).click();
   await dlg.getByRole("checkbox", { name: a }).uncheck();
   await expect(dlg.getByLabel("Hoàn lại cho khách")).toHaveValue("350.000");
@@ -26,6 +32,17 @@ test("phòng vé bán 2 vé thu tiền mặt, hủy 1 ghế hoàn tiền", async
   await expect(dlg).toContainText(`Ghế đã hủy${b}`);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: `Ghế ${b}`, exact: true })).toBeVisible(); // ghế trống lại
+  await expect(page.getByRole("button", { name: `Ghế ${a}`, exact: false })).toContainText("anh E"); // ô ghế: xưng hô + tên
+  await expect(page.getByRole("button", { name: `Ghế ${a}`, exact: false })).toContainText("1222");
+  // đặt chỗ, thu sau: không mở vé, ghế thành "đã đặt, chưa thu"
+  await page.getByRole("button", { name: `Ghế ${b}`, exact: true }).click();
+  await page.getByLabel("Số điện thoại").fill("0988333444");
+  await page.getByRole("radio", { name: "Chị" }).check();
+  await page.getByLabel("Tên khách").fill("Lê Thị Ba");
+  await page.getByRole("button", { name: "Đặt chỗ, thu sau" }).click();
+  await expect(page.getByText(`Đã đặt ghế ${b} cho chị Ba, thu sau`)).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: `Ghế ${b}, Đã đặt, chưa thu, chị Ba` })).toBeVisible();
 });
 
 test("khách đặt online, xem vé có VietQR; phòng vé tìm mã và xác nhận", async ({ page, browser }) => {
@@ -34,6 +51,7 @@ test("khách đặt online, xem vé có VietQR; phòng vé tìm mã và xác nh�
   await page.getByLabel("Ngày đi").fill(tomorrow());
   await page.getByRole("button", { name: /20:30/ }).click();
   await page.locator('button[aria-label^="Ghế "]:not([disabled])').first().click();
+  await page.getByRole("radio", { name: "Chị" }).check();
   await page.getByLabel("Họ tên").fill("Khách Online E2E");
   await page.getByLabel("Số điện thoại").fill("0977000111");
   await page.getByLabel("Điểm đón").selectOption({ index: 1 });

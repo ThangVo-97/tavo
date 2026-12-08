@@ -64,7 +64,7 @@ export async function seats(slug: string, tripId: number) {
   };
 }
 
-export const holdInput = bookingInput.pick({ tripId: true, name: true, phone: true, pickupStopId: true, dropoffStopId: true, note: true })
+export const holdInput = bookingInput.pick({ tripId: true, name: true, salutation: true, phone: true, pickupStopId: true, dropoffStopId: true, note: true })
   .extend({ seats: z.array(z.string().trim().min(1)).min(1, "Chọn ít nhất một ghế").max(6, "Đặt online tối đa 6 ghế mỗi lần") });
 
 /** Khách giữ chỗ online. Giữ trong `holdMinutes` phút; nhà xe gọi xác nhận hoặc khách chuyển khoản. Giới hạn 5 lần / 10 phút mỗi máy. */

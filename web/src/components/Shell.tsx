@@ -22,6 +22,7 @@ const MENU: { to: string; label: string; icon: IconName; perm?: Perm }[] = [
   { to: "/dispatch", label: "Điều xe", icon: "board" },
   { to: "/routes", label: "Tuyến, lịch chạy", icon: "route" },
   { to: "/vehicles", label: "Xe, sơ đồ ghế", icon: "bus" },
+  { to: "/partners", label: "Cộng tác viên", icon: "partner", perm: "partners" },
   { to: "/staff", label: "Nhân viên", icon: "users", perm: "staff" },
   { to: "/expenses", label: "Chi phí", icon: "wallet", perm: "expenses" },
   { to: "/report", label: "Lãi lỗ", icon: "chart", perm: "finance" },

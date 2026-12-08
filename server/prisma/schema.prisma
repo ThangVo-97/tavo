@@ -16,6 +16,8 @@ enum Role {
   ACCOUNTANT
   DRIVER
   ASSISTANT
+  /// cộng tác viên bán vé: chỉ vào app /ctv, tài khoản gắn với một Partner
+  PARTNER
 }
 
 enum VehicleStatus {
@@ -49,6 +51,14 @@ enum Channel {
   COUNTER
   PHONE
   ONLINE
+  /// qua cộng tác viên (phòng vé ghi hộ hoặc CTV tự đặt)
+  PARTNER
+}
+
+/// cách gọi khách: "anh Nam", "chị Mai"
+enum Salutation {
+  ANH
+  CHI
 }
 
 enum PayMethod {
@@ -91,6 +101,8 @@ model Organization {
   bookings  Booking[]
   expenses  Expense[]
   logs      AuditLog[]
+  partners  Partner[]
+  payouts   PartnerPayout[]
 }
 
 /// Nhân viên nhà xe, kể cả tài xế và phụ xe. Đăng nhập bằng SĐT + mật khẩu.
@@ -111,13 +123,15 @@ model User {
   tripPay       Int       @default(0)
   createdAt     DateTime  @default(now())
 
-  org              Organization @relation(fields: [orgId], references: [id])
+  org              Organization    @relation(fields: [orgId], references: [id])
   crews            TripCrew[]
   defaultSchedules Schedule[]
-  createdBookings  Booking[]    @relation("createdBy")
-  collected        Booking[]    @relation("collectedBy")
+  createdBookings  Booking[]       @relation("createdBy")
+  collected        Booking[]       @relation("collectedBy")
   expenses         Expense[]
   logs             AuditLog[]
+  partner          Partner?
+  payoutsMade      PartnerPayout[]
 
   @@index([orgId])
 }
@@ -264,11 +278,15 @@ model Booking {
   tripId        Int
   code          String        @unique
   name          String
+  /// xưng hô; vé cũ chưa có thì để trống
+  salutation    Salutation?
   phone         String
   pickupStopId  Int?
   dropoffStopId Int?
   note          String?
   channel       Channel
+  /// bán qua cộng tác viên nào (hoa hồng từng ghế ở Ticket.commission)
+  partnerId     Int?
   status        BookingStatus
   holdUntil     DateTime?
   total         Int
@@ -287,6 +305,7 @@ model Booking {
   dropoff     RouteStop?   @relation("dropoff", fields: [dropoffStopId], references: [id], onDelete: SetNull)
   collectedBy User?        @relation("collectedBy", fields: [collectedById], references: [id])
   createdBy   User?        @relation("createdBy", fields: [createdById], references: [id])
+  partner     Partner?     @relation(fields: [partnerId], references: [id])
   tickets     Ticket[]
 
   @@index([tripId])
@@ -295,14 +314,16 @@ model Booking {
 
 /// Một ghế của lần đặt. Mỗi ghế trên một chuyến chỉ có một vé còn hiệu lực (index riêng trong migration).
 model Ticket {
-  id        Int       @id @default(autoincrement())
-  bookingId Int
-  tripId    Int
-  seatCode  String
-  price     Int
-  active    Boolean   @default(true)
-  boardedAt DateTime?
-  createdAt DateTime  @default(now())
+  id         Int       @id @default(autoincrement())
+  bookingId  Int
+  tripId     Int
+  seatCode   String
+  price      Int
+  /// hoa hồng cộng tác viên của ghế này (0 nếu không qua CTV)
+  commission Int       @default(0)
+  active     Boolean   @default(true)
+  boardedAt  DateTime?
+  createdAt  DateTime  @default(now())
 
   booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   trip    Trip    @relation(fields: [tripId], references: [id])
@@ -342,4 +363,44 @@ model AuditLog {
   user User?        @relation(fields: [userId], references: [id])
 
   @@index([orgId, createdAt])
+}
+
+/// Cộng tác viên bán vé (khách sạn, đại lý, người quen…). Hoa hồng cố định mỗi vé; nhà xe thu hết tiền vé,
+/// hoa hồng tính trên vé đã thu tiền còn hiệu lực, trả dần qua PartnerPayout.
+model Partner {
+  id         Int      @id @default(autoincrement())
+  orgId      Int
+  name       String
+  phone      String
+  /// hoa hồng mặc định mỗi vé (đồng)
+  commission Int      @default(0)
+  note       String?
+  active     Boolean  @default(true)
+  /// tài khoản để CTV tự đặt vé (vai trò PARTNER), không bắt buộc
+  userId     Int?     @unique
+  createdAt  DateTime @default(now())
+
+  org      Organization    @relation(fields: [orgId], references: [id])
+  user     User?           @relation(fields: [userId], references: [id])
+  bookings Booking[]
+  payouts  PartnerPayout[]
+
+  @@index([orgId])
+}
+
+/// Một lần nhà xe trả hoa hồng cho cộng tác viên.
+model PartnerPayout {
+  id          Int      @id @default(autoincrement())
+  orgId       Int
+  partnerId   Int
+  amount      Int
+  note        String?
+  paidAt      DateTime @default(now())
+  createdById Int?
+
+  org       Organization @relation(fields: [orgId], references: [id])
+  partner   Partner      @relation(fields: [partnerId], references: [id])
+  createdBy User?        @relation(fields: [createdById], references: [id])
+
+  @@index([partnerId])
 }

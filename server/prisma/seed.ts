@@ -20,13 +20,18 @@ const pick = <T>(a: readonly T[]) => a[Math.floor(rnd() * a.length)];
 const between = (a: number, b: number) => Math.round(a + rnd() * (b - a));
 
 const HO = ["Nguyễn", "Trần", "Lê", "Phạm", "Hoàng", "Vũ", "Đặng", "Bùi", "Đỗ", "Ngô", "Dương", "Lý"];
-const DEM = ["Văn", "Thị", "Minh", "Ngọc", "Thanh", "Hữu", "Quốc", "Thu", "Gia", "Bảo"];
-const TEN = ["An", "Bình", "Châu", "Dũng", "Giang", "Hà", "Hiếu", "Khánh", "Lan", "Long", "Mai", "Nam", "Phúc", "Quân", "Tâm", "Thảo", "Trung", "Vy", "Yến", "Sơn"];
-const fakeName = () => `${pick(HO)} ${pick(DEM)} ${pick(TEN)}`;
+// tên đệm, tên theo giới để xưng hô anh / chị cho khớp
+const NAM = { dem: ["Văn", "Minh", "Hữu", "Quốc", "Gia", "Bảo", "Thanh"], ten: ["An", "Bình", "Dũng", "Hiếu", "Khánh", "Long", "Nam", "Phúc", "Quân", "Trung", "Sơn", "Tâm"] };
+const NU = { dem: ["Thị", "Ngọc", "Thu", "Thanh", "Bảo"], ten: ["Châu", "Giang", "Hà", "Lan", "Mai", "Thảo", "Vy", "Yến", "Tâm", "An"] };
+const fakePerson = () => {
+  const male = rnd() < 0.5;
+  const g = male ? NAM : NU;
+  return { name: `${pick(HO)} ${pick(g.dem)} ${pick(g.ten)}`, salutation: male ? ("ANH" as const) : ("CHI" as const) };
+};
 const fakePhone = () => `0900${String(between(0, 999999)).padStart(6, "0")}`;
 
 async function main() {
-  const tables = ["AuditLog", "Expense", "Ticket", "Booking", "TripCrew", "Trip", "Schedule", "RouteStop", "Route", "Vehicle", "SeatLayout", "User", "Organization"];
+  const tables = ["AuditLog", "PartnerPayout", "Expense", "Ticket", "Booking", "TripCrew", "Trip", "Schedule", "RouteStop", "Route", "Vehicle", "SeatLayout", "Partner", "User", "Organization"];
   await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`);
 
   const org = await prisma.organization.create({
@@ -55,6 +60,15 @@ async function main() {
     drivers.push(await user(name, phone, phone === "0900000015" ? ["DISPATCHER", "DRIVER"] : "DRIVER", { licenseNo: `78${phone.slice(-6)}0000`, licenseClass: cls, licenseExpiry: dbDate(addDays(today, days)), tripPay: 450_000 }));
   }
   const helpers = [await user("Dương Gia Khang", "0900000021", "ASSISTANT", { tripPay: 250_000 }), await user("Ngô Bảo Long", "0900000022", "ASSISTANT", { tripPay: 250_000 })];
+
+  // cộng tác viên: một khách sạn có tài khoản tự đặt (0900000031), một đại lý vé, một người quen ở bến
+  const ctvUser = await user("Khách sạn Hướng Dương", "0900000031", "PARTNER");
+  const partners = [
+    await prisma.partner.create({ data: { orgId: org.id, name: "Khách sạn Hướng Dương", phone: "0900000031", commission: 30_000, note: "Lễ tân đặt cho khách lưu trú", userId: ctvUser.id } }),
+    await prisma.partner.create({ data: { orgId: org.id, name: "Đại lý vé Hòa Hiệp", phone: "0900000032", commission: 40_000 } }),
+    await prisma.partner.create({ data: { orgId: org.id, name: "Cô Năm quán nước bến xe", phone: "0900000033", commission: 20_000 } }),
+  ];
+  await prisma.partner.create({ data: { orgId: org.id, name: "Tiệm tạp hóa Ngọc Lan", phone: "0900000034", commission: 25_000, active: false, note: "Ngừng hợp tác" } });
 
   const mk = (key: keyof typeof PRESETS) => {
     const p = PRESETS[key];
@@ -136,7 +150,8 @@ async function main() {
       const n = Math.min(want - used, rnd() < 0.7 ? 1 : between(2, 3));
       const mine = free.splice(0, n);
       used += n;
-      const channel = pick(["COUNTER", "COUNTER", "PHONE", "PHONE", "ONLINE"] as const);
+      const channel = pick(["COUNTER", "COUNTER", "PHONE", "PHONE", "ONLINE", "PARTNER"] as const);
+      const partner = channel === "PARTNER" ? pick(partners) : null;
       let status: BookingStatus = "PAID";
       let method: PayMethod | null = pick(["CASH", "CASH", "TRANSFER"] as const);
       let collector: number | null = channel === "PHONE" && method === "CASH" ? driver : agent.id;
@@ -154,12 +169,12 @@ async function main() {
       const created = new Date(Math.min(now - 60_000, t.departAt.getTime() - between(2, 72) * 3_600_000));
       await prisma.booking.create({
         data: {
-          orgId: org.id, tripId: t.id, code: code(), name: fakeName(), phone: fakePhone(), channel, status, total,
+          orgId: org.id, tripId: t.id, code: code(), ...fakePerson(), phone: fakePhone(), channel, status, total, partnerId: partner?.id ?? null,
           pickupStopId: pickup.id, dropoffStopId: stops[stops.length - 1].id,
           holdUntil: status === "HOLD" ? new Date(now + between(3, 14) * 60_000) : null,
           paidAmount: status === "PAID" ? total : 0, payMethod: method, collectedById: collector, paidAt: status === "PAID" ? (past ? created : new Date(now - between(1, 600) * 60_000)) : null,
-          createdById: channel === "ONLINE" ? null : agent.id, createdAt: created,
-          tickets: { create: mine.map((s) => ({ tripId: t.id, seatCode: s, price: t.price, boardedAt: past && status !== "BOOKED" ? t.departAt : null })) },
+          createdById: channel === "ONLINE" ? null : partner?.id === partners[0].id ? ctvUser.id : agent.id, createdAt: created,
+          tickets: { create: mine.map((s) => ({ tripId: t.id, seatCode: s, price: t.price, commission: partner?.commission ?? 0, boardedAt: past && status !== "BOOKED" ? t.departAt : null })) },
         },
       });
     }
@@ -169,7 +184,7 @@ async function main() {
       if (s) {
         await prisma.booking.create({
           data: {
-            orgId: org.id, tripId: t.id, code: code(), name: fakeName(), phone: fakePhone(), channel: "PHONE", status: "CANCELLED", total: 0,
+            orgId: org.id, tripId: t.id, code: code(), ...fakePerson(), phone: fakePhone(), channel: "PHONE", status: "CANCELLED", total: 0,
             paidAmount: t.price, refunded: Math.round(t.price * 0.9), payMethod: "TRANSFER", collectedById: agent.id, paidAt: new Date(t.departAt.getTime() - 3 * 86_400_000),
             cancelledAt: new Date(t.departAt.getTime() - 86_400_000), createdById: agent.id,
             tickets: { create: [{ tripId: t.id, seatCode: s, price: t.price, active: false }] },
@@ -194,10 +209,14 @@ async function main() {
   for (const [vehicleId, category, d, amount, note] of loose) await prisma.expense.create({ data: { orgId: org.id, date: dbDate(addDays(today, d)), category, amount, note, vehicleId, createdById: owner.id } });
   await prisma.expense.create({ data: { orgId: org.id, date: dbDate(addDays(today, -7)), category: "SALARY", amount: 32_000_000, note: "Lương phòng vé, điều hành nửa tháng", createdById: owner.id } });
 
+  // đã trả hoa hồng tuần trước cho hai CTV (một phần)
+  await prisma.partnerPayout.create({ data: { orgId: org.id, partnerId: partners[0].id, amount: 600_000, note: "Chuyển khoản tuần trước", paidAt: atVn(addDays(today, -7), "17:00"), createdById: owner.id } });
+  await prisma.partnerPayout.create({ data: { orgId: org.id, partnerId: partners[1].id, amount: 800_000, note: "Tiền mặt", paidAt: atVn(addDays(today, -5), "09:00"), createdById: owner.id } });
+
   await prisma.auditLog.create({ data: { orgId: org.id, userId: owner.id, action: "seed", summary: "Tạo dữ liệu mẫu" } });
   const counts = { trips: await prisma.trip.count(), bookings: await prisma.booking.count(), tickets: await prisma.ticket.count({ where: { active: true } }) };
   console.log(`Xong: ${org.name}`, counts);
-  console.log(`Đăng nhập: chủ xe 0900000001, điều hành 0900000002, phòng vé 0900000003, kế toán 0900000004, tài xế 0900000011 (mật khẩu: ${PASSWORD})`);
+  console.log(`Đăng nhập: chủ xe 0900000001, điều hành 0900000002, phòng vé 0900000003, kế toán 0900000004, tài xế 0900000011, cộng tác viên 0900000031 (mật khẩu: ${PASSWORD})`);
   console.log("Trang đặt vé của khách: /book/thao-chi");
 }
 

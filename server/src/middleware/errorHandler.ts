@@ -6,7 +6,8 @@ import { HttpError } from "../lib/db.js";
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
   if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
   if (err instanceof ZodError) {
-    const detail = err.issues.map((i) => `${i.path.join(".")} ${i.message}`.trim()).join("; ");
+    // thông báo tiếng Việt tự viết thì đã đủ nghĩa, không kèm tên trường; thông báo mặc định của Zod thì giữ tên trường để dò lỗi
+    const detail = [...new Set(err.issues.map((i) => (/[^\u0020-\u007e]/.test(i.message) ? i.message : `${i.path.join(".")} ${i.message}`.trim())))].join("; ");
     return res.status(400).json({ error: `Dữ liệu không hợp lệ: ${detail}` });
   }
   if (err instanceof Prisma.PrismaClientKnownRequestError) {

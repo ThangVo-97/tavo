@@ -151,6 +151,19 @@ describe("bán vé", () => {
   });
 });
 
+describe("bảng chỗ trống nhiều ngày", () => {
+  it("tạo chuyến theo lịch cho cả khoảng, đếm ghế đã bán và đang giữ", async () => {
+    const { as } = await setup();
+    const t = await tripTomorrow(as);
+    await as.post("/api/admin/bookings").send({ tripId: t.id, seats: ["01", "02"], name: "Khách Một", phone: "0911222333" });
+    const r = (await as.get(`/api/admin/availability?from=${vnDate()}&days=3`)).body;
+    expect(r.dates).toEqual([vnDate(), tomorrow(), addDays(vnDate(), 2)]);
+    expect(r.trips).toHaveLength(3);
+    expect(r.trips.find((x: { id: number }) => x.id === t.id)).toMatchObject({ date: tomorrow(), departTime: "08:00", total: 9, sold: 2, held: 0 });
+    expect((await as.get(`/api/admin/availability?days=30`)).status).toBe(400);
+  });
+});
+
 describe("đặt vé online", () => {
   it("khách giữ chỗ, xem lại vé kèm VietQR, không thấy tên người khác; hết hạn thì nhả ghế", async () => {
     const { as, org } = await setup();
@@ -208,5 +221,68 @@ describe("app tài xế và lãi lỗ", () => {
     expect(r.totals).toMatchObject({ revenue: 750_000, expenses: 1_900_000, profit: -1_150_000, trips: 1, seats: 3 });
     expect(r.byCategory.map((c: { key: string }) => c.key)).toEqual(["FUEL", "CREW"]);
     expect(r.collectors).toEqual(expect.arrayContaining([expect.objectContaining({ name: driver.name, method: "CASH", amount: 500_000 })]));
+  });
+});
+
+describe("cộng tác viên", () => {
+  it("phòng vé bán qua CTV: hoa hồng tính khi thu tiền, vé hủy không tính, trả không quá số nợ, cộng vào lãi lỗ", async () => {
+    const { org, as } = await setup();
+    const t = await tripTomorrow(as);
+    const p = (await as.post("/api/admin/partners").send({ name: "khách sạn biển xanh", phone: "0977 123 456", commission: 30_000 })).body;
+    expect(p).toMatchObject({ name: "Khách Sạn Biển Xanh", commission: 30_000, account: null, seats: 0, owed: 0 });
+
+    // bán 2 ghế qua CTV, hoa hồng mặc định; chưa thu tiền thì hoa hồng còn chờ
+    const b = (await as.post("/api/admin/bookings").send({ tripId: t.id, seats: ["01", "02"], name: "Khách Một", phone: "0911222333", channel: "PARTNER", partnerId: p.id })).body;
+    expect(b).toMatchObject({ channel: "PARTNER", partner: { id: p.id }, commission: 60_000 });
+    expect((await as.get(`/api/admin/partners/${p.id}`)).body).toMatchObject({ seats: 2, earned: 0, pending: 60_000, owed: 0 });
+    // hoa hồng sửa tay khi bán; không lớn hơn giá vé
+    expect((await as.post("/api/admin/bookings").send({ tripId: t.id, seats: ["03"], name: "Khách Hai", phone: "0911222444", channel: "PARTNER", partnerId: p.id, commission: 300_000 })).status).toBe(400);
+    expect((await as.post("/api/admin/bookings").send({ tripId: t.id, seats: ["03"], name: "Khách Hai", phone: "0911222444", channel: "PARTNER" })).status).toBe(400);
+
+    await as.post(`/api/admin/bookings/${b.id}/pay`).send({ method: "CASH" });
+    await as.post(`/api/admin/bookings/${b.id}/cancel`).send({ seats: ["02"], refund: 0 });
+    // 1 ghế còn hiệu lực, đã thu: 30k
+    expect((await as.get(`/api/admin/partners/${p.id}`)).body).toMatchObject({ seats: 1, earned: 30_000, pending: 0, owed: 30_000 });
+    expect((await as.post(`/api/admin/partners/${p.id}/payouts`).send({ amount: 50_000 })).status).toBe(400);
+    const paid = (await as.post(`/api/admin/partners/${p.id}/payouts`).send({ amount: 30_000, note: "tiền mặt" })).body;
+    expect(paid).toMatchObject({ paidOut: 30_000, owed: 0, payouts: [expect.objectContaining({ amount: 30_000 })] });
+
+    const r = (await as.get(`/api/admin/report?from=${vnDate()}&to=${tomorrow()}`)).body;
+    expect(r.byCategory).toEqual(expect.arrayContaining([expect.objectContaining({ key: "PARTNER", amount: 30_000 })]));
+    // phòng vé không quản lý CTV được nhưng chọn được CTV khi bán
+    const agent = await login((await makeUser(org.id, "AGENT")).phone);
+    expect((await agent.get("/api/admin/partners")).status).toBe(403);
+    expect((await agent.get("/api/admin/partners/options")).body).toEqual([expect.objectContaining({ id: p.id, commission: 30_000 })]);
+  });
+
+  it("CTV có tài khoản tự đặt vé, chỉ thấy vé của mình, hủy được vé chưa thu; không vào khu quản lý", async () => {
+    const { as } = await setup();
+    const t = await tripTomorrow(as);
+    const p = (await as.post("/api/admin/partners").send({ name: "Đại Lý Hòa Hiệp", phone: "0977000222", commission: 20_000, account: true, password: "123456" })).body;
+    expect(p.account).toMatchObject({ phone: "0977000222", active: true });
+    const other = (await as.post("/api/admin/partners").send({ name: "Người Khác", phone: "0977000333", commission: 10_000 })).body;
+    await as.post("/api/admin/bookings").send({ tripId: t.id, seats: ["05"], name: "Khách CTV Khác", phone: "0911000555", channel: "PARTNER", partnerId: other.id });
+
+    const c = await login("0977000222");
+    const me = (await c.get("/api/auth/me")).body;
+    expect(me).toMatchObject({ roles: ["PARTNER"], partner: true, staff: false, crew: false });
+    expect((await c.get("/api/admin/trips")).status).toBe(403);
+    expect((await c.get("/api/partner/trips?date=" + tomorrow())).body).toEqual([expect.objectContaining({ id: t.id, free: 8 })]);
+    const s = (await c.get(`/api/partner/trips/${t.id}/seats`)).body;
+    expect(s.seats.find((x: { code: string }) => x.code === "05")).toMatchObject({ taken: true, mine: null });
+
+    const b = (await c.post("/api/partner/bookings").send({ tripId: t.id, seats: ["01", "02"], name: "khách của ctv", phone: "0911000666" })).body;
+    const mine = (await c.get("/api/partner/bookings")).body;
+    expect(mine).toEqual([expect.objectContaining({ id: b.id, status: "BOOKED", seats: ["01", "02"], commission: 40_000, canCancel: true })]);
+    expect((await c.get("/api/partner/me")).body).toMatchObject({ seats: 2, pending: 40_000, earned: 0 });
+    // phòng vé thấy vé có CTV
+    expect((await as.get(`/api/admin/bookings/${b.id}`)).body).toMatchObject({ channel: "PARTNER", partner: { id: p.id } });
+    expect((await c.post(`/api/partner/bookings/${b.id}/cancel`)).status).toBe(200);
+
+    // ngừng hợp tác: tài khoản bị khóa
+    await as.patch(`/api/admin/partners/${p.id}`).send({ active: false });
+    expect((await c.get("/api/partner/me")).status).toBe(401);
+    // tài khoản CTV không hiện ở trang nhân viên
+    expect((await as.get("/api/admin/staff")).body.map((u: { phone: string }) => u.phone)).not.toContain("0977000222");
   });
 });

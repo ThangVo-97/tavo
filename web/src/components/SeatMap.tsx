@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
+import { fmtPhone } from "../lib/format";
 
 export type SeatState = "free" | "hold" | "booked" | "paid" | "taken";
 /** `tip`: các dòng hiện khi rê chuột vào ghế (tên khách, SĐT, điểm đón…). */
-export type SeatCell = { code: string; floor: number; row: number; col: number; state: SeatState; sub?: string; boarded?: boolean; tip?: string[] };
+export type SeatCell = { code: string; floor: number; row: number; col: number; state: SeatState; sub?: string; phone?: string; boarded?: boolean; tip?: string[] };
 
 const TONE: Record<SeatState, string> = {
   free: "bg-seat-free border-slate-300 text-slate-700 hover:-translate-y-0.5 hover:border-brand-400 hover:shadow-lift",
@@ -22,7 +23,7 @@ export const SEAT_LEGEND: { state: SeatState; label: string }[] = [
 
 /** md: ghế lớn dần theo màn hình (bán vé, khách đặt). sm: xem trước trong card nhỏ, hộp thoại. */
 const SIZE = {
-  md: "gap-4 sm:gap-8 [--seat:3.4rem] [--seat-h:3.5rem] sm:[--seat:4.75rem] sm:[--seat-h:4.5rem] xl:[--seat:5.5rem] xl:[--seat-h:5rem]",
+  md: "gap-4 sm:gap-8 [--seat:3.4rem] [--seat-h:4rem] sm:[--seat:4.75rem] sm:[--seat-h:5.25rem] xl:[--seat:5.5rem] xl:[--seat-h:5.5rem]",
   sm: "gap-3 [--seat:2.9rem] [--seat-h:2.9rem]",
 } as const;
 
@@ -95,11 +96,17 @@ function Seat({ s, order, small, picked, lit, onSeat }: { s: SeatCell; order: nu
           ${lit ? "ring-2 ring-accent-400 ring-offset-2" : ""}`}
       >
         {/* gối nằm */}
-        <span className={`absolute inset-x-2 top-1 rounded-md ${small ? "h-1.5" : "h-1.5 sm:h-2.5"} ${picked ? "bg-white/35" : "bg-current opacity-12"}`} aria-hidden />
+        <span className={`absolute top-1 left-2 rounded-md ${mark && !small ? "right-2 sm:right-6" : "right-2"} ${small ? "h-1.5" : "h-1.5 sm:h-2.5"} ${picked ? "bg-white/35" : "bg-current opacity-12"}`} aria-hidden />
         <span>{s.code}</span>
-        {s.sub && !small && <span className="w-full truncate px-1 text-[10px] font-normal sm:text-xs">{s.sub}</span>}
+        {s.sub && !small && <span className="w-full truncate px-1 text-[10px] font-medium sm:text-xs">{s.sub}</span>}
+        {/* điện thoại hẹp: 4 số cuối; màn rộng: đủ số */}
+        {s.phone && !small && (
+          <span className="w-full truncate px-1 text-[9px] font-normal tabular-nums opacity-75 sm:text-[11px]">
+            <span className="sm:hidden">…{s.phone.slice(-4)}</span><span className="hidden xl:inline">{fmtPhone(s.phone)}</span><span className="hidden sm:inline xl:hidden">{s.phone}</span>
+          </span>
+        )}
         {mark && !small && (
-          <span className={`absolute right-1 bottom-1 hidden size-4 items-center justify-center rounded-full sm:flex ${picked ? "bg-white text-brand-600" : s.state === "paid" ? "bg-ok-500 text-white" : "animate-pulse-ring bg-accent-400 text-white"}`} aria-hidden>
+          <span className={`absolute top-0.5 right-1 hidden size-4 items-center justify-center rounded-full sm:flex ${picked ? "bg-white text-brand-600" : s.state === "paid" ? "bg-ok-500 text-white" : "animate-pulse-ring bg-accent-400 text-white"}`} aria-hidden>
             <Icon name={mark} className="size-3" />
           </span>
         )}

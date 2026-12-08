@@ -6,6 +6,7 @@ import { api } from "../../lib/api";
 import { fmtDay, fmtPhone, fmtTime, money } from "../../lib/format";
 import { ErrorBox, Field, Spinner } from "../../components/ui";
 import type { PublicTicket } from "./types";
+import { PhoneInput } from "../../components/PhoneInput";
 
 const STATUS = {
   HOLD: { label: "Đang giữ chỗ", tone: "bg-accent-100 text-accent-800" },
@@ -26,7 +27,7 @@ export function TicketPage() {
       <h1 className="pt-4 text-center text-xl font-semibold">Vé {code.toUpperCase()}</h1>
       {!phone ? (
         <form className="card space-y-3 p-4" onSubmit={(e) => { e.preventDefault(); setParams({ phone: typed }); }}>
-          <Field label="Số điện thoại đặt vé"><input className="input" inputMode="tel" value={typed} onChange={(e) => setTyped(e.target.value)} required /></Field>
+          <Field label="Số điện thoại đặt vé"><PhoneInput value={typed} onChange={setTyped} required /></Field>
           <button className="btn-primary w-full">Xem vé</button>
         </form>
       ) : q.isPending ? <Spinner full /> : !q.data ? <ErrorBox error={q.error} /> : <Ticket t={q.data} />}

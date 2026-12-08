@@ -113,6 +113,32 @@ export async function board(orgId: number, date: string) {
   return { date, trips: trips.map((t) => tripView(t, conflicts.get(t.id))) };
 }
 
+export const availabilityQuery = z.object({ from: dateSchema.default(() => vnDate()), days: z.coerce.number().int().min(1).max(14).default(7) });
+
+/**
+ * Chỗ trống của mọi chuyến trong nhiều ngày liền (bảng xem nhanh ở quầy vé).
+ * Mỗi chuyến: giờ, tuyến, tổng ghế, đã bán, đang giữ chỗ online, trạng thái.
+ */
+export async function availability(orgId: number, q: z.infer<typeof availabilityQuery>) {
+  const dates = Array.from({ length: q.days }, (_, i) => addDays(q.from, i));
+  for (const d of dates) await ensureTrips(orgId, d);
+  await releaseExpiredHolds(prisma, { orgId });
+  const trips = await prisma.trip.findMany({
+    where: { orgId, date: { gte: dbDate(dates[0]), lte: dbDate(dates[dates.length - 1]) } },
+    include: { route: true, layout: true, _count: { select: { tickets: { where: { active: true } } } } },
+    orderBy: [{ departAt: "asc" }, { id: "asc" }],
+  });
+  const held = await prisma.ticket.groupBy({ by: ["tripId"], where: { tripId: { in: trips.map((t) => t.id) }, active: true, booking: { status: "HOLD" } }, _count: true });
+  const heldBy = new Map(held.map((h) => [h.tripId, h._count]));
+  return {
+    dates,
+    trips: trips.map((t) => ({
+      id: t.id, date: dateStr(t.date), departTime: vnTime(t.departAt), route: { id: t.routeId, name: t.route.name }, layout: t.layout.name, price: t.price, status: t.status,
+      total: seatsOf(t.layout).length, sold: t._count.tickets, held: heldBy.get(t.id) ?? 0,
+    })),
+  };
+}
+
 export async function tripOf(orgId: number, id: number) {
   return prisma.trip.findFirstOrThrow({ where: { id, orgId }, include: tripInclude });
 }

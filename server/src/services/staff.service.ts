@@ -3,7 +3,7 @@ import type { Role, User } from "@prisma/client";
 import { z } from "zod";
 import { audit } from "../lib/audit.js";
 import { HttpError, prisma } from "../lib/db.js";
-import { checkRoles, rolesLabel, ROLES } from "../lib/roles.js";
+import { checkRoles, rolesLabel, ROLES, STAFF_ROLES } from "../lib/roles.js";
 import { dateSchema, dateStr, dbDate } from "../lib/time.js";
 import { normalizePhone, personName } from "../lib/util.js";
 
@@ -16,7 +16,7 @@ const phone = z.string().transform((s, ctx) => {
 export const staffInput = z.object({
   name: z.string().trim().min(2, "Nhập họ tên"),
   phone,
-  roles: z.array(z.enum(ROLES as [Role, ...Role[]])).transform((rs, ctx) => {
+  roles: z.array(z.enum(STAFF_ROLES as [Role, ...Role[]])).transform((rs, ctx) => {
     const r = checkRoles(rs);
     if (typeof r === "string") ctx.addIssue({ code: "custom", message: r });
     return typeof r === "string" ? rs : r;
@@ -36,7 +36,7 @@ const view = (u: User) => ({
 });
 
 export async function list(orgId: number) {
-  const users = await prisma.user.findMany({ where: { orgId }, orderBy: [{ active: "desc" }, { name: "asc" }] });
+  const users = await prisma.user.findMany({ where: { orgId, NOT: { roles: { has: "PARTNER" } } }, orderBy: [{ active: "desc" }, { name: "asc" }] });
   const rank = (u: User) => Math.min(...u.roles.map((r) => ROLES.indexOf(r)));
   return users.sort((a, b) => Number(b.active) - Number(a.active) || rank(a) - rank(b) || a.name.localeCompare(b.name, "vi")).map(view);
 }

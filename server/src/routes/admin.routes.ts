@@ -5,6 +5,7 @@ import { dateSchema, vnDate } from "../lib/time.js";
 import * as bookings from "../services/bookings.service.js";
 import * as finance from "../services/finance.service.js";
 import * as fleet from "../services/fleet.service.js";
+import * as partners from "../services/partners.service.js";
 import * as routes from "../services/routes.service.js";
 import * as settings from "../services/settings.service.js";
 import * as staff from "../services/staff.service.js";
@@ -49,6 +50,7 @@ adminRouter.patch("/schedules/:id", requirePerm("fleet"), async (req, res) => re
 // ---------- chuyến, điều xe ----------
 const dayQuery = z.object({ date: dateSchema.default(() => vnDate()) });
 adminRouter.get("/trips", async (req, res) => res.json(await trips.board(org(req), dayQuery.parse(req.query).date)));
+adminRouter.get("/availability", requirePerm("tickets"), async (req, res) => res.json(await trips.availability(org(req), trips.availabilityQuery.parse(req.query))));
 adminRouter.post("/trips", requirePerm("dispatch"), async (req, res) => res.status(201).json(await trips.createExtra(req.user!, trips.extraTripInput.parse(req.body))));
 adminRouter.get("/trips/:id", async (req, res) => res.json(await trips.detail(org(req), id(req))));
 adminRouter.patch("/trips/:id", requirePerm("dispatch"), async (req, res) => res.json(await trips.update(req.user!, id(req), trips.tripPatch.parse(req.body))));
@@ -70,6 +72,14 @@ adminRouter.post("/bookings/:id/move", requirePerm("tickets"), async (req, res) 
 adminRouter.post("/tickets/:id/board", requirePerm("tickets"), async (req, res) => {
   res.json(await bookings.setBoarded(org(req), id(req), z.object({ boarded: z.boolean() }).parse(req.body).boarded));
 });
+
+// ---------- cộng tác viên ----------
+adminRouter.get("/partners/options", requirePerm("tickets"), async (req, res) => res.json(await partners.options(org(req))));
+adminRouter.get("/partners", requirePerm("partners"), async (req, res) => res.json(await partners.list(org(req))));
+adminRouter.get("/partners/:id", requirePerm("partners"), async (req, res) => res.json(await partners.detail(org(req), id(req))));
+adminRouter.post("/partners", requirePerm("partners"), async (req, res) => res.status(201).json(await partners.create(req.user!, partners.partnerInput.parse(req.body))));
+adminRouter.patch("/partners/:id", requirePerm("partners"), async (req, res) => res.json(await partners.update(req.user!, id(req), partners.partnerPatch.parse(req.body))));
+adminRouter.post("/partners/:id/payouts", requirePerm("finance"), async (req, res) => res.status(201).json(await partners.payout(req.user!, id(req), partners.payoutInput.parse(req.body))));
 
 // ---------- thu chi ----------
 adminRouter.get("/expenses", requirePerm("expenses"), async (req, res) => res.json(await finance.expenses(org(req), finance.listQuery.parse(req.query))));

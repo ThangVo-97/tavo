@@ -15,7 +15,7 @@ npm run db:seed        # XÓA SẠCH database dev rồi tạo nhà xe mẫu
 npm run dev            # API :4100, web :5180
 ```
 
-Tài khoản mẫu (mật khẩu `123456`): chủ xe 0900000001, điều hành 0900000002, phòng vé 0900000003, kế toán 0900000004, tài xế 0900000011…0900000016 (0900000015 kiêm điều hành), phụ xe 0900000021. Trang đặt vé của khách: http://localhost:5180/book/thao-chi
+Tài khoản mẫu (mật khẩu `123456`): chủ xe 0900000001, điều hành 0900000002, phòng vé 0900000003, kế toán 0900000004, tài xế 0900000011…0900000016 (0900000015 kiêm điều hành), phụ xe 0900000021, cộng tác viên 0900000031. Trang đặt vé của khách: http://localhost:5180/book/thao-chi
 
 ## Kiểm tra
 
@@ -37,6 +37,7 @@ Một người có thể giữ nhiều vai trò (nhà xe nhỏ thường kiêm n
 | Phòng vé | bán, thu tiền, đổi, hủy vé |
 | Kế toán | chi phí, lãi lỗ, đối soát tiền |
 | Tài xế, phụ xe | app tài xế `/driver`: chuyến của mình, khách theo điểm đón, lên xe, thu tiền mặt, ghi chi phí dọc đường |
+| Cộng tác viên | app `/ctv` (nếu được cấp tài khoản): xem ghế trống, đặt vé cho khách, xem vé và hoa hồng của mình |
 
 ## Quy tắc chính
 
@@ -45,4 +46,5 @@ Một người có thể giữ nhiều vai trò (nhà xe nhỏ thường kiêm n
 - Khách đặt online được giữ chỗ trong `holdMinutes` phút (mặc định 15). Quá hạn mà chưa xác nhận thì ghế tự nhả. Khi xe xuất bến, giữ chỗ chưa xác nhận bị hủy.
 - Đổi xe khác sơ đồ chỉ được khi mọi ghế đã bán có trên xe mới. Chuyến còn vé thì không hủy được: phải chuyển khách sang chuyến khác trước.
 - Điều xe cảnh báo: chưa có xe hoặc tài xế, xe trùng giờ (tính 30 phút quay đầu), tài xế trùng giờ, giấy tờ xe hết hạn, GPLX hết hạn, xe đang bảo dưỡng.
-- Lãi lỗ: doanh thu là tiền vé đã thu trừ tiền đã hoàn, tính theo ngày chạy. Chi phí gồm các khoản ghi cho chuyến, cho xe, chi chung, và tiền công tài xế, phụ xe của chuyến đã chạy.
+- Cộng tác viên ăn hoa hồng cố định mỗi vé (phòng vé sửa được khi bán). Nhà xe thu hết tiền vé; hoa hồng chỉ tính cho ghế còn hiệu lực của lượt đặt đã thu tiền. Còn nợ CTV = hoa hồng đã tính − các lần đã trả. Phòng vé bán hộ (kênh "Qua cộng tác viên") hoặc CTV tự đặt ở `/ctv`; vé CTV tự đặt là đã đặt, chưa thu.
+- Lãi lỗ: doanh thu là tiền vé đã thu trừ tiền đã hoàn, tính theo ngày chạy. Chi phí gồm các khoản ghi cho chuyến, cho xe, chi chung, tiền công tài xế, phụ xe của chuyến đã chạy, và hoa hồng cộng tác viên.

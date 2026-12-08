@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { prisma } from "../lib/db.js";
-import { can, isCrew, isStaff, PERM_LABEL, type Perm } from "../lib/roles.js";
+import { can, isCrew, isPartner, isStaff, PERM_LABEL, type Perm } from "../lib/roles.js";
 import { readSession, SESSION_COOKIE } from "../lib/session.js";
 
 /** Đọc phiên, gắn req.user nếu tài khoản còn hoạt động. */
@@ -24,6 +24,13 @@ export function requireStaff(req: Request, res: Response, next: NextFunction) {
 export function requireCrew(req: Request, res: Response, next: NextFunction) {
   if (!req.user) return res.status(401).json({ error: "Bạn cần đăng nhập" });
   if (!isCrew(req.user.roles)) return res.status(403).json({ error: "Trang này dành cho tài xế, phụ xe" });
+  next();
+}
+
+/** App cộng tác viên (/api/partner): tài khoản vai trò cộng tác viên. */
+export function requirePartner(req: Request, res: Response, next: NextFunction) {
+  if (!req.user) return res.status(401).json({ error: "Bạn cần đăng nhập" });
+  if (!isPartner(req.user.roles)) return res.status(403).json({ error: "Trang này dành cho cộng tác viên" });
   next();
 }
 

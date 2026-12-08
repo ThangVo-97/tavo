@@ -2,11 +2,13 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../../lib/api";
-import { addDays, fmtDay, minutesText, money, today } from "../../lib/format";
+import { addDays, fmtDay, minutesText, money, today, type Salutation } from "../../lib/format";
+import { NameField } from "../../components/NameField";
 import { Icon } from "../../components/Icon";
 import { SeatMap, type SeatCell } from "../../components/SeatMap";
 import { Empty, ErrorBox, Field, Spinner } from "../../components/ui";
 import type { OrgInfo, PublicSeats, PublicTicket, PublicTrip } from "./types";
+import { PhoneInput } from "../../components/PhoneInput";
 
 /** /book/:slug: khách tự đặt vé. Chọn tuyến, ngày → chuyến → ghế → điền tên, SĐT → giữ chỗ, xem vé. */
 export function BookPage() {
@@ -82,12 +84,13 @@ function SeatStep({ slug, tripId, onBack }: { slug: string; tripId: number; onBa
   const nav = useNavigate();
   const [picked, setPicked] = useState<string[]>([]);
   const [name, setName] = useState("");
+  const [salutation, setSalutation] = useState<Salutation | null>(null);
   const [phone, setPhone] = useState("");
   const [pickup, setPickup] = useState<number | "">("");
   const [dropoff, setDropoff] = useState<number | "">("");
   const [note, setNote] = useState("");
   const m = useMutation({
-    mutationFn: () => api.post<PublicTicket>(`/public/${slug}/bookings`, { tripId, seats: picked, name, phone, pickupStopId: pickup || null, dropoffStopId: dropoff || null, note: note || null }),
+    mutationFn: () => api.post<PublicTicket>(`/public/${slug}/bookings`, { tripId, seats: picked, name, salutation, phone, pickupStopId: pickup || null, dropoffStopId: dropoff || null, note: note || null }),
     onSuccess: (t) => nav(`/ticket/${t.code}?phone=${t.phone}`),
     onError: () => q.refetch(),
   });
@@ -118,8 +121,8 @@ function SeatStep({ slug, tripId, onBack }: { slug: string; tripId: number; onBa
         <form className="card animate-fade-up space-y-3 p-4 sm:p-5" onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
           <h2 className="font-semibold">Thông tin người đi · ghế {[...picked].sort().join(", ")}</h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Họ tên"><input className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required /></Field>
-            <Field label="Số điện thoại" hint="Nhà xe gọi số này để xác nhận, báo giờ đón"><input className="input" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required /></Field>
+            <NameField label="Họ tên" name={name} onName={setName} salutation={salutation} onSalutation={setSalutation} autoComplete="name" />
+            <Field label="Số điện thoại" hint="Nhà xe gọi số này để xác nhận, báo giờ đón"><PhoneInput autoComplete="tel" value={phone} onChange={setPhone} required /></Field>
             <Field label="Điểm đón">
               <select className="input" value={pickup} onChange={(e) => { setPickup(e.target.value ? Number(e.target.value) : ""); setDropoff(""); }}>
                 {d.stops.slice(0, -1).map((s) => <option key={s.id} value={s.id}>{s.name} · khoảng {s.time}</option>)}

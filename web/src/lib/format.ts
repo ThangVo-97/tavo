@@ -44,3 +44,12 @@ export function weekdaysText(ds: number[]) {
   if (ds.length === 7) return "Hằng ngày";
   return ds.map((d) => WEEKDAYS.find((w) => w.v === d)?.short).join(", ");
 }
+
+export type Salutation = "ANH" | "CHI";
+/** Cách gọi khách: "anh Nam", "chị Mai" (tên gọi là chữ cuối). `full`: "Anh Nguyễn Văn Nam". Vé cũ chưa có xưng hô thì chỉ có tên. */
+export function callName(s: Salutation | null | undefined, name: string, full = false) {
+  const n = full ? name : name.trim().split(/\s+/).slice(-1)[0];
+  if (!s) return n;
+  const w = s === "ANH" ? "anh" : "chị";
+  return `${full ? w[0].toUpperCase() + w.slice(1) : w} ${n}`;
+}

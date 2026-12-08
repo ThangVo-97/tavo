@@ -71,7 +71,7 @@ export function AssignModal({ trip, onClose }: { trip: Trip; onClose: () => void
             <Field label="Giờ xuất bến" hint={trip.status !== "SCHEDULED" ? "Chuyến đã đón khách, không đổi giờ" : undefined}>
               <input type="time" className="input" value={departTime} disabled={trip.status !== "SCHEDULED"} onChange={(e) => setDepartTime(e.target.value)} />
             </Field>
-            <Field label="Giá vé" hint="Chỉ áp dụng cho vé bán sau"><MoneyInput value={price} onChange={setPrice} aria-label="Giá vé" /></Field>
+            <Field label="Giá vé" hint="Chỉ áp dụng cho vé bán sau"><MoneyInput thousands value={price} onChange={setPrice} aria-label="Giá vé" /></Field>
           </div>
           <Field label="Ghi chú cho chuyến"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
           {save.error && <ErrorBox error={save.error} />}
@@ -142,7 +142,7 @@ export function ExtraTripModal({ date, onClose }: { date: string; onClose: () =>
               {layouts.data?.layouts.map((l) => <option key={l.id} value={l.id}>{l.name} ({l.seatCount} chỗ)</option>)}
             </select>
           </Field>
-          <Field label="Giá vé" hint={price ? money(price) : undefined}><MoneyInput value={price} onChange={setPrice} aria-label="Giá vé" required /></Field>
+          <Field label="Giá vé" hint={price ? money(price) : undefined}><MoneyInput thousands value={price} onChange={setPrice} aria-label="Giá vé" required /></Field>
         </div>
         <Field label="Ghi chú"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ví dụ: tăng cường dịp lễ" /></Field>
         <div className="flex justify-end gap-2 pt-2">

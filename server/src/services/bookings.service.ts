@@ -17,20 +17,27 @@ export const bookingInput = z.object({
   tripId: z.number().int(),
   seats: z.array(z.string().trim().min(1)).min(1, "Chọn ít nhất một ghế").max(20),
   name: z.string().trim().min(2, "Nhập tên khách").max(80),
+  /** xưng hô: anh / chị */
+  salutation: z.enum(["ANH", "CHI"]).nullish(),
   phone,
   pickupStopId: z.number().int().nullish(),
   dropoffStopId: z.number().int().nullish(),
   note: z.string().trim().max(200).nullish(),
-  channel: z.enum(["COUNTER", "PHONE"]).default("COUNTER"),
+  channel: z.enum(["COUNTER", "PHONE", "PARTNER"]).default("COUNTER"),
   /** giá mỗi ghế, bỏ trống thì lấy giá chuyến */
   price: z.number().int().min(0).max(10_000_000).optional(),
+  /** bán qua cộng tác viên (kênh PARTNER) */
+  partnerId: z.number().int().nullish(),
+  /** hoa hồng mỗi ghế, bỏ trống thì lấy mức của cộng tác viên */
+  commission: z.number().int().min(0).max(10_000_000).optional(),
   /** thu tiền ngay */
   pay: z.enum(["CASH", "TRANSFER"]).nullish(),
 });
 
 type NewBooking = {
-  orgId: number; tripId: number; seats: string[]; name: string; phone: string; pickupStopId?: number | null; dropoffStopId?: number | null; note?: string | null;
-  channel: "COUNTER" | "PHONE" | "ONLINE"; price?: number; pay?: PayMethod | null; holdMinutes?: number; actor?: User;
+  orgId: number; tripId: number; seats: string[]; name: string; salutation?: "ANH" | "CHI" | null; phone: string; pickupStopId?: number | null; dropoffStopId?: number | null; note?: string | null;
+  channel: "COUNTER" | "PHONE" | "ONLINE" | "PARTNER"; price?: number; pay?: PayMethod | null; holdMinutes?: number; actor?: User;
+  partnerId?: number | null; commission?: number;
 };
 
 const SEAT_TAKEN = "Ghế vừa có người khác đặt, hãy chọn ghế khác";
@@ -60,21 +67,32 @@ export async function place(b: NewBooking) {
       if (taken.length) throw new HttpError(409, `Ghế ${taken.map((t) => t.seatCode).join(", ")} đã có người đặt`);
       const price = b.price ?? trip.price;
       const total = price * seats.length;
+      // bán qua cộng tác viên: CTV phải còn hợp tác; hoa hồng mỗi ghế không quá giá ghế
+      let partner: { id: number; name: string } | null = null;
+      let commission = 0;
+      if (b.channel === "PARTNER") {
+        if (!b.partnerId) throw new HttpError(400, "Chọn cộng tác viên");
+        const p = await tx.partner.findFirst({ where: { id: b.partnerId, orgId: b.orgId, active: true } });
+        if (!p) throw new HttpError(400, "Không tìm thấy cộng tác viên (hoặc đã ngừng hợp tác)");
+        partner = p;
+        commission = b.commission ?? p.commission;
+        if (commission > price) throw new HttpError(400, "Hoa hồng không được lớn hơn giá vé");
+      }
       let code = bookingCode();
       while (await tx.booking.count({ where: { code } })) code = bookingCode();
       const booking = await tx.booking.create({
         data: {
-          orgId: b.orgId, tripId: trip.id, code, name: personName(b.name), phone: b.phone, note: b.note ?? null,
-          pickupStopId: pick?.id ?? null, dropoffStopId: drop?.id ?? null, channel: b.channel, total,
+          orgId: b.orgId, tripId: trip.id, code, name: personName(b.name), salutation: b.salutation ?? null, phone: b.phone, note: b.note ?? null,
+          pickupStopId: pick?.id ?? null, dropoffStopId: drop?.id ?? null, channel: b.channel, total, partnerId: partner?.id ?? null,
           status: b.pay ? "PAID" : b.channel === "ONLINE" ? "HOLD" : "BOOKED",
           holdUntil: b.channel === "ONLINE" ? new Date(Date.now() + (b.holdMinutes ?? 15) * 60_000) : null,
           paidAmount: b.pay ? total : 0, payMethod: b.pay ?? null, paidAt: b.pay ? new Date() : null, collectedById: b.pay ? b.actor?.id : null,
           createdById: b.actor?.id ?? null,
-          tickets: { create: seats.map((s) => ({ tripId: trip.id, seatCode: s, price })) },
+          tickets: { create: seats.map((s) => ({ tripId: trip.id, seatCode: s, price, commission })) },
         },
       });
       await audit(b.orgId, b.actor?.id ?? null, "booking.create",
-        `${b.channel === "ONLINE" ? "Khách đặt online" : "Bán"} ${seats.length} vé (${seats.join(", ")}) chuyến ${tripLabel(trip)} cho ${booking.name}${b.pay ? ", đã thu tiền" : ""}`, tx);
+        `${b.channel === "ONLINE" ? "Khách đặt online" : "Bán"} ${seats.length} vé (${seats.join(", ")}) chuyến ${tripLabel(trip)} cho ${booking.name}${partner ? ` qua CTV ${partner.name}` : ""}${b.pay ? ", đã thu tiền" : ""}`, tx);
       return booking;
     });
   } catch (e) {
@@ -93,17 +111,19 @@ const bookingInclude = {
   pickup: true, dropoff: true,
   trip: { include: { route: true } },
   createdBy: { select: { name: true } }, collectedBy: { select: { name: true } },
+  partner: { select: { id: true, name: true } },
 } satisfies Prisma.BookingInclude;
 type BookingFull = Prisma.BookingGetPayload<{ include: typeof bookingInclude }>;
 
 export function bookingView(b: BookingFull) {
   const expired = b.status === "HOLD" && !!b.holdUntil && b.holdUntil < new Date();
   return {
-    id: b.id, code: b.code, name: b.name, phone: b.phone, note: b.note, channel: b.channel, status: expired ? ("CANCELLED" as const) : b.status,
+    id: b.id, code: b.code, name: b.name, salutation: b.salutation, phone: b.phone, note: b.note, channel: b.channel, status: expired ? ("CANCELLED" as const) : b.status,
     holdUntil: b.holdUntil?.toISOString() ?? null, total: b.total, paidAmount: b.paidAmount, refunded: b.refunded, payMethod: b.payMethod,
     paidAt: b.paidAt?.toISOString() ?? null, collectedBy: b.collectedBy?.name ?? null, createdBy: b.createdBy?.name ?? null, createdAt: b.createdAt.toISOString(),
     pickup: b.pickup ? { id: b.pickup.id, name: b.pickup.name } : null, dropoff: b.dropoff ? { id: b.dropoff.id, name: b.dropoff.name } : null,
-    seats: b.tickets.filter((t) => t.active).map((t) => ({ ticketId: t.id, code: t.seatCode, price: t.price, boarded: !!t.boardedAt })),
+    seats: b.tickets.filter((t) => t.active).map((t) => ({ ticketId: t.id, code: t.seatCode, price: t.price, commission: t.commission, boarded: !!t.boardedAt })),
+    partner: b.partner, commission: b.tickets.filter((t) => t.active).reduce((s, t) => s + t.commission, 0),
     cancelledSeats: b.tickets.filter((t) => !t.active).map((t) => t.seatCode),
     trip: { id: b.trip.id, label: tripLabel(b.trip), date: vnDate(b.trip.departAt), departTime: vnTime(b.trip.departAt), route: b.trip.route.name, status: b.trip.status },
   };
@@ -119,7 +139,7 @@ export async function seatMap(orgId: number, tripId: number) {
   await releaseExpiredHolds(prisma, { tripId });
   const tickets = await prisma.ticket.findMany({
     where: { tripId, active: true },
-    include: { booking: { select: { id: true, code: true, name: true, phone: true, status: true, channel: true, holdUntil: true, pickup: { select: { name: true } }, note: true } } },
+    include: { booking: { select: { id: true, code: true, name: true, salutation: true, phone: true, status: true, channel: true, holdUntil: true, pickup: { select: { name: true } }, note: true, partner: { select: { name: true } } } } },
   });
   const bySeat = new Map(tickets.map((t) => [t.seatCode, t]));
   return {
@@ -129,8 +149,9 @@ export async function seatMap(orgId: number, tripId: number) {
       return {
         ...s,
         ticket: t ? {
-          id: t.id, bookingId: t.booking.id, code: t.booking.code, name: t.booking.name, phone: t.booking.phone, status: t.booking.status, channel: t.booking.channel,
+          id: t.id, bookingId: t.booking.id, code: t.booking.code, name: t.booking.name, salutation: t.booking.salutation, phone: t.booking.phone, status: t.booking.status, channel: t.booking.channel,
           holdUntil: t.booking.holdUntil?.toISOString() ?? null, pickup: t.booking.pickup?.name ?? null, note: t.booking.note, boarded: !!t.boardedAt, price: t.price,
+          partner: t.booking.partner?.name ?? null,
         } : null,
       };
     }),
@@ -169,7 +190,7 @@ export async function customer(orgId: number, rawPhone: string) {
   const last = await prisma.booking.findFirst({ where: { orgId, phone: p }, orderBy: { createdAt: "desc" }, include: { pickup: true } });
   if (!last) return null;
   const trips = await prisma.booking.count({ where: { orgId, phone: p, status: { in: ["BOOKED", "PAID"] } } });
-  return { name: last.name, phone: p, trips, lastPickup: last.pickup?.name ?? null };
+  return { name: last.name, salutation: last.salutation, phone: p, trips, lastPickup: last.pickup?.name ?? null };
 }
 
 async function bookingOf(orgId: number, id: number) {
@@ -253,7 +274,7 @@ export async function move(actor: User, id: number, input: z.infer<typeof moveIn
       await tx.ticket.updateMany({ where: { id: { in: active.map((t) => t.id) } }, data: { active: false } });
       const taken = await tx.ticket.findMany({ where: { tripId: to.id, active: true, seatCode: { in: input.seats } }, select: { seatCode: true } });
       if (taken.length) throw new HttpError(409, `Ghế ${taken.map((t) => t.seatCode).join(", ")} đã có người đặt`);
-      await tx.ticket.createMany({ data: input.seats.map((s, i) => ({ bookingId: id, tripId: to.id, seatCode: s, price: active[i].price })) });
+      await tx.ticket.createMany({ data: input.seats.map((s, i) => ({ bookingId: id, tripId: to.id, seatCode: s, price: active[i].price, commission: active[i].commission })) });
       const sameRoute = to.routeId === b.trip.routeId;
       await tx.booking.update({ where: { id }, data: { tripId: to.id, ...(sameRoute ? {} : { pickupStopId: null, dropoffStopId: null }) } });
       await audit(actor.orgId, actor.id, "booking.move", `Chuyển vé ${b.code} (${b.name}) từ chuyến ${tripLabel(b.trip)} sang ${tripLabel(to)}, ghế ${input.seats.join(", ")}`, tx);
@@ -265,7 +286,7 @@ export async function move(actor: User, id: number, input: z.infer<typeof moveIn
   return get(actor.orgId, id);
 }
 
-export const infoInput = bookingInput.pick({ name: true, phone: true, pickupStopId: true, dropoffStopId: true, note: true }).partial();
+export const infoInput = bookingInput.pick({ name: true, salutation: true, phone: true, pickupStopId: true, dropoffStopId: true, note: true }).partial();
 
 export async function updateInfo(actor: User, id: number, input: z.infer<typeof infoInput>) {
   const b = await bookingOf(actor.orgId, id);

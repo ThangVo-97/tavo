@@ -2,11 +2,12 @@ import express from "express";
 import cookieParser from "cookie-parser";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadUser, requireCrew, requireStaff } from "./middleware/auth.js";
+import { loadUser, requireCrew, requirePartner, requireStaff } from "./middleware/auth.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { adminRouter } from "./routes/admin.routes.js";
 import { authRouter } from "./routes/auth.routes.js";
 import { driverRouter } from "./routes/driver.routes.js";
+import { partnerRouter } from "./routes/partner.routes.js";
 import { publicRouter } from "./routes/public.routes.js";
 import * as pub from "./services/public.service.js";
 
@@ -23,6 +24,7 @@ export function createApp() {
   app.get("/api/tickets/:code", async (req, res) => res.json(await pub.lookup(String(req.params.code), pub.lookupQuery.parse(req.query).phone)));
   app.use("/api/admin", requireStaff, adminRouter);
   app.use("/api/driver", requireCrew, driverRouter);
+  app.use("/api/partner", requirePartner, partnerRouter);
   app.use("/api", (_req, res) => res.status(404).json({ error: "Không tìm thấy" }));
 
   if (process.env.NODE_ENV === "production") {

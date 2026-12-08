@@ -134,7 +134,7 @@ function ScheduleModal({ route, s, onClose }: { route: Route; s: Schedule | null
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(undefined, { onSuccess: onClose }); }}>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Giờ xuất bến"><input type="time" className="input" value={departTime} onChange={(e) => setTime(e.target.value)} required /></Field>
-          <Field label="Giá vé"><MoneyInput value={price} onChange={setPrice} aria-label="Giá vé" required /></Field>
+          <Field label="Giá vé"><MoneyInput thousands value={price} onChange={setPrice} aria-label="Giá vé" required /></Field>
         </div>
         <div>
           <div className="label">Ngày chạy</div>

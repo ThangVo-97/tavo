@@ -2,7 +2,7 @@ import type { ExpenseCategory, User } from "@prisma/client";
 import { z } from "zod";
 import { audit } from "../lib/audit.js";
 import { HttpError, prisma } from "../lib/db.js";
-import { sumBy, tripMoney } from "../lib/pnl.js";
+import { earnedCommission, sumBy, tripMoney } from "../lib/pnl.js";
 import { atVn, dateSchema, dateStr, dbDate, monthRange, vnDate } from "../lib/time.js";
 import { tripLabel } from "./trips.service.js";
 
@@ -79,13 +79,13 @@ export async function report(orgId: number, q: z.infer<typeof reportQuery>) {
     where: { orgId, date: range },
     include: {
       route: true, vehicle: true, crew: { include: { user: { select: { tripPay: true } } } },
-      bookings: { select: { paidAmount: true, refunded: true, status: true, total: true } }, expenses: { select: { amount: true, category: true } },
+      bookings: { select: { paidAmount: true, refunded: true, status: true, total: true, tickets: { select: { active: true, commission: true } } } }, expenses: { select: { amount: true, category: true } },
       _count: { select: { tickets: { where: { active: true } } } },
     },
     orderBy: { departAt: "asc" },
   });
   const rows = trips.map((t) => {
-    const m = tripMoney(t.bookings, RAN.has(t.status) ? t.crew.map((c) => c.user.tripPay) : [], t.expenses);
+    const m = tripMoney(t.bookings, RAN.has(t.status) ? t.crew.map((c) => c.user.tripPay) : [], t.expenses, earnedCommission(t.bookings));
     return { id: t.id, label: tripLabel(t), date: dateStr(t.date), status: t.status, route: t.route.name, plate: t.vehicle?.plate ?? null, vehicleId: t.vehicleId, seats: t._count.tickets, ...m };
   }).filter((r) => r.status !== "CANCELLED" || r.revenue || r.expenses);
 
@@ -95,7 +95,7 @@ export async function report(orgId: number, q: z.infer<typeof reportQuery>) {
   const byRoute = [...sumBy(rows, (r) => r.route, (r) => r)].map(([name, v]) => ({ name, ...v })).sort((a, b) => b.profit - a.profit);
   const vehicleMap = sumBy(rows.filter((r) => r.plate), (r) => r.plate!, (r) => r);
   for (const e of loose.filter((x) => x.vehicle)) {
-    const cur = vehicleMap.get(e.vehicle!.plate) ?? { revenue: 0, crewPay: 0, expenses: 0, profit: 0, trips: 0 };
+    const cur = vehicleMap.get(e.vehicle!.plate) ?? { revenue: 0, crewPay: 0, commission: 0, expenses: 0, profit: 0, trips: 0 };
     cur.expenses += e.amount;
     cur.profit -= e.amount;
     vehicleMap.set(e.vehicle!.plate, cur);
@@ -105,9 +105,11 @@ export async function report(orgId: number, q: z.infer<typeof reportQuery>) {
   const cats = new Map<string, number>();
   for (const e of [...tripExpenses, ...loose]) cats.set(e.category, (cats.get(e.category) ?? 0) + e.amount);
   const crewPay = rows.reduce((s, r) => s + r.crewPay, 0);
+  const commission = rows.reduce((s, r) => s + r.commission, 0);
   const byCategory = [
     ...[...cats].map(([k, amount]) => ({ key: k, label: CATEGORY_LABEL[k as ExpenseCategory], amount })),
     ...(crewPay ? [{ key: "CREW", label: "Tiền công tài xế, phụ xe", amount: crewPay }] : []),
+    ...(commission ? [{ key: "PARTNER", label: "Hoa hồng cộng tác viên", amount: commission }] : []),
   ].sort((a, b) => b.amount - a.amount);
 
   const revenue = rows.reduce((s, r) => s + r.revenue, 0);

@@ -91,6 +91,20 @@
   .card-hover { @apply transition duration-200 ease-out hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-lift; }
   .input { @apply block min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm shadow-xs outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 disabled:bg-slate-100; }
   .label { @apply mb-1 block text-sm font-medium text-slate-700; }
+  /* ô nhập ghép (nút chọn + ô gõ trong cùng một khung): khung mang viền và vòng sáng của .input */
+  .input-group { @apply flex min-h-10 w-full items-center rounded-xl border border-slate-300 bg-white shadow-xs transition hover:border-slate-400 focus-within:border-brand-500 focus-within:ring-4 focus-within:ring-brand-100; }
+  .input-group > input { @apply min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none placeholder:text-slate-400; }
+  /* ô chọn: bỏ mũi tên mặc định của trình duyệt, dùng mũi tên mảnh cùng kiểu icon; đổi màu chính khi đang chọn */
+  select.input {
+    @apply cursor-pointer appearance-none bg-no-repeat pr-10;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
+    background-position: right 0.75rem center;
+    background-size: 1.1rem;
+  }
+  select.input:focus {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e2572b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 15l5-5 5 5'/%3E%3C/svg%3E");
+  }
+  select.input:disabled { @apply cursor-not-allowed; }
   .btn-primary { @apply btn bg-linear-to-b from-brand-500 to-brand-600 text-white shadow-glow hover:-translate-y-px hover:from-brand-600 hover:to-brand-700; }
   .btn-soft { @apply btn bg-brand-50 text-brand-800 hover:bg-brand-100; }
   .btn-ghost { @apply btn border border-slate-300 bg-white text-slate-700 shadow-xs hover:border-slate-400 hover:bg-slate-50; }

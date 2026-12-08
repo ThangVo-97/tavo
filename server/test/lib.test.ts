@@ -50,7 +50,7 @@ describe("trùng lịch", () => {
 
 describe("khác", () => {
   it("lãi lỗ chuyến", () => {
-    expect(tripMoney([{ paidAmount: 500, refunded: 100 }, { paidAmount: 300, refunded: 0 }], [50, 30], [{ amount: 200 }])).toEqual({ revenue: 700, crewPay: 80, expenses: 200, profit: 420 });
+    expect(tripMoney([{ paidAmount: 500, refunded: 100 }, { paidAmount: 300, refunded: 0 }], [50, 30], [{ amount: 200 }])).toEqual({ revenue: 700, crewPay: 80, commission: 0, expenses: 200, profit: 420 });
   });
   it("chuẩn hóa SĐT, tên", () => {
     expect(normalizePhone("+84 912 345 678")).toBe("0912345678");

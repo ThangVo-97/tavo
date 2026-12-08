@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
-import { fmtDateTime, fmtPhone, fmtTime, money } from "../../lib/format";
+import { callName, fmtDateTime, fmtPhone, fmtTime, money } from "../../lib/format";
 import { useCan } from "../../lib/session";
 import { MoneyInput } from "../../components/MoneyInput";
 import { SeatMap, type SeatCell } from "../../components/SeatMap";
@@ -39,9 +39,10 @@ function View({ b, setMode }: { b: Booking; setMode: (m: Mode) => void }) {
         <span className="text-xs text-slate-500">{CHANNEL_LABEL[b.channel]} · {fmtDateTime(b.createdAt)}{b.createdBy ? ` · ${b.createdBy}` : ""}</span>
       </div>
       <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1.5 text-sm">
-        <dt className="text-slate-500">Khách</dt><dd className="font-medium">{b.name} · <a className="text-brand-700 hover:underline" href={`tel:${b.phone}`}>{fmtPhone(b.phone)}</a></dd>
+        <dt className="text-slate-500">Khách</dt><dd className="font-medium">{callName(b.salutation, b.name, true)} · <a className="text-brand-700 hover:underline" href={`tel:${b.phone}`}>{fmtPhone(b.phone)}</a></dd>
         <dt className="text-slate-500">Chuyến</dt><dd>{b.trip.label}</dd>
         <dt className="text-slate-500">Đón / trả</dt><dd>{b.pickup?.name ?? "--"} → {b.dropoff?.name ?? "--"}</dd>
+        {b.partner && <><dt className="text-slate-500">Cộng tác viên</dt><dd>{b.partner.name} · hoa hồng {money(b.commission)}</dd></>}
         {b.note && <><dt className="text-slate-500">Ghi chú</dt><dd>{b.note}</dd></>}
         <dt className="text-slate-500">Tiền</dt>
         <dd className="tabular-nums">
@@ -57,7 +58,8 @@ function View({ b, setMode }: { b: Booking; setMode: (m: Mode) => void }) {
             {b.seats.map((s) => (
               <li key={s.ticketId} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                 <span><b>{s.code}</b> · {money(s.price)}</span>
-                {live && b.status !== "HOLD" && (
+                {/* chỉ đánh dấu lên xe khi xe đang đón khách hoặc đã xuất bến */}
+                {live && b.status !== "HOLD" && (b.trip.status === "BOARDING" || b.trip.status === "DEPARTED") && (
                   <label className="flex min-h-10 cursor-pointer items-center gap-2">
                     <input type="checkbox" className="size-4 accent-brand-600" checked={s.boarded} onChange={(e) => board.mutate({ ticketId: s.ticketId, boarded: e.target.checked })} />Đã lên xe
                   </label>

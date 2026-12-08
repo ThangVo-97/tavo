@@ -8,6 +8,7 @@ import { MoneyInput } from "../../components/MoneyInput";
 import { ErrorBox, Field, Modal, PageTitle, Spinner } from "../../components/ui";
 import { useSave } from "../fleet/hooks";
 import type { Staff } from "../fleet/types";
+import { PhoneInput } from "../../components/PhoneInput";
 
 const ROLES: { v: Role; label: string; help: string }[] = [
   { v: "OWNER", label: "Chủ nhà xe", help: "Toàn quyền, kể cả nhân viên và cài đặt" },
@@ -84,7 +85,7 @@ function StaffModal({ u, onClose }: { u: Staff | null; onClose: () => void }) {
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(undefined, { onSuccess: onClose }); }}>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Họ tên"><input className="input" value={f.name} onChange={(e) => set({ name: e.target.value })} required /></Field>
-          <Field label="Số điện thoại (đăng nhập)"><input className="input" inputMode="tel" value={f.phone} onChange={(e) => set({ phone: e.target.value })} required /></Field>
+          <Field label="Số điện thoại (đăng nhập)"><PhoneInput value={f.phone} onChange={(phone) => set({ phone })} required /></Field>
         </div>
         <fieldset>
           <legend className="mb-1 text-sm font-medium text-slate-700">Vai trò <span className="font-normal text-slate-500">· chọn nhiều nếu người này kiêm việc</span></legend>

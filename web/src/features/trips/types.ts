@@ -1,3 +1,5 @@
+import type { Salutation } from "../../lib/format";
+
 export type TripStatus = "SCHEDULED" | "BOARDING" | "DEPARTED" | "ARRIVED" | "CANCELLED";
 export type BookingStatus = "HOLD" | "BOOKED" | "PAID" | "CANCELLED";
 export type Stop = { id: number; name: string; offsetMinutes: number };
@@ -15,8 +17,8 @@ export type Trip = {
 };
 
 export type SeatTicket = {
-  id: number; bookingId: number; code: string; name: string; phone: string; status: BookingStatus; channel: "COUNTER" | "PHONE" | "ONLINE";
-  holdUntil: string | null; pickup: string | null; note: string | null; boarded: boolean; price: number;
+  id: number; bookingId: number; code: string; name: string; salutation: Salutation | null; phone: string; status: BookingStatus; channel: Channel;
+  holdUntil: string | null; pickup: string | null; note: string | null; boarded: boolean; price: number; partner: string | null;
 };
 export type SeatMapData = {
   layout: { id: number; name: string; floors: number; rows: number; cols: number };
@@ -24,7 +26,8 @@ export type SeatMapData = {
 };
 
 export type Booking = {
-  id: number; code: string; name: string; phone: string; note: string | null; channel: "COUNTER" | "PHONE" | "ONLINE"; status: BookingStatus;
+  id: number; code: string; name: string; salutation: Salutation | null; phone: string; note: string | null; channel: Channel; status: BookingStatus;
+  partner: { id: number; name: string } | null; commission: number;
   holdUntil: string | null; total: number; paidAmount: number; refunded: number; payMethod: "CASH" | "TRANSFER" | null;
   paidAt: string | null; collectedBy: string | null; createdBy: string | null; createdAt: string;
   pickup: { id: number; name: string } | null; dropoff: { id: number; name: string } | null;
@@ -38,4 +41,5 @@ export const STATUS_TONE: Record<TripStatus, string> = {
 };
 export const BOOKING_LABEL: Record<BookingStatus, string> = { HOLD: "Giữ chỗ online", BOOKED: "Chưa thu tiền", PAID: "Đã thu tiền", CANCELLED: "Đã hủy" };
 export const BOOKING_TONE: Record<BookingStatus, string> = { HOLD: "bg-accent-100 text-accent-800", BOOKED: "bg-sky-100 text-sky-800", PAID: "bg-ok-50 text-ok-800", CANCELLED: "bg-red-50 text-red-700" };
-export const CHANNEL_LABEL = { COUNTER: "Tại quầy", PHONE: "Qua điện thoại", ONLINE: "Online" } as const;
+export type Channel = "COUNTER" | "PHONE" | "ONLINE" | "PARTNER";
+export const CHANNEL_LABEL = { COUNTER: "Tại quầy", PHONE: "Qua điện thoại", ONLINE: "Online", PARTNER: "Qua cộng tác viên" } as const;
