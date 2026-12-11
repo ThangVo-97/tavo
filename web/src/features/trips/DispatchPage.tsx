@@ -74,7 +74,7 @@ function TripRow({ t, canEdit, onEdit }: { t: Trip; canEdit: boolean; onEdit: ()
           <div className="mt-1 grid gap-x-4 gap-y-0.5 text-sm text-slate-600 sm:grid-cols-3">
             <span><Icon name="bus" className="mr-1 inline size-4 text-slate-400" />{t.vehicle?.plate ?? <i className="not-italic text-red-600">Chưa xếp xe</i>}</span>
             <span><Icon name="users" className="mr-1 inline size-4 text-slate-400" />{driver.map((c) => c.name).join(", ") || <i className="not-italic text-red-600">Chưa có tài xế</i>}{helper.length > 0 && ` · phụ: ${helper.map((c) => c.name).join(", ")}`}</span>
-            <span><Icon name="seat" className="mr-1 inline size-4 text-slate-400" />{t.seats.sold}/{t.seats.total} ghế{t.status === "BOARDING" || t.status === "DEPARTED" ? ` · ${t.seats.boarded} đã lên` : ""}</span>
+            <span><Icon name="seat" className="mr-1 inline size-4 text-slate-400" />{t.seats.sold}/{t.seats.total} ghế{t.status === "BOARDING" || t.status === "DEPARTED" ? ` · ${t.seats.boarded} đã lên` : ""}{t.parcels.count > 0 && <> · <a className="text-brand-700 hover:underline" href={`/parcels?date=${t.date}`}>{t.parcels.count} đơn hàng</a></>}</span>
           </div>
           {t.note && <div className="mt-1 text-sm text-slate-500">Ghi chú: {t.note}</div>}
           {t.warnings.length > 0 && !cancelled && (
@@ -84,7 +84,7 @@ function TripRow({ t, canEdit, onEdit }: { t: Trip; canEdit: boolean; onEdit: ()
           )}
         </div>
         {canEdit && (
-          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <div className="flex w-full flex-wrap gap-2 xl:w-auto">
             {cancelled ? <button type="button" className="btn-ghost" onClick={() => restore.mutate(undefined)}>Mở lại chuyến</button> : (
               <>
                 {next && <button type="button" className="btn-soft" disabled={status.isPending} onClick={() => status.mutate({ id: t.id, status: next.to })}>{next.label}</button>}

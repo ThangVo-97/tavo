@@ -31,3 +31,14 @@ export function rateLimiter(max: number, windowMs: number) {
     return true;
   };
 }
+
+/** Đếm lần làm sai theo khóa (SĐT…): sai đủ `max` lần trong `windowMs` thì chặn; làm đúng thì xóa đếm. Lần đúng không bị tính. */
+export function failLimiter(max: number, windowMs: number) {
+  const fails = new Map<string, number[]>();
+  const recent = (key: string) => (fails.get(key) ?? []).filter((t) => Date.now() - t < windowMs);
+  return {
+    blocked: (key: string) => recent(key).length >= max,
+    fail: (key: string) => fails.set(key, [...recent(key), Date.now()]),
+    reset: (key: string) => fails.delete(key),
+  };
+}

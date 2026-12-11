@@ -9,11 +9,26 @@ import { useCrew, useLayouts, useSave, useVehicles } from "../fleet/hooks";
 import { useRoutes } from "./hooks";
 import type { Route, Schedule } from "./types";
 
+/** Xe, tài xế của giờ chạy: cố định thì ghi luôn; luân phiên thì cho xem chuyến sắp tới đã xếp ai. */
+function CrewText({ s }: { s: Schedule }) {
+  if (s.plate && s.driverName) return <span className="text-slate-500">{s.plate} · {s.driverName}</span>;
+  const n = s.next;
+  const day = n ? `${n.date.slice(8)}/${n.date.slice(5, 7)}` : "";
+  const fixed = [s.plate, s.driverName].filter(Boolean).join(" · ");
+  return (
+    <span className="basis-full text-slate-500">
+      {fixed ? `${fixed} · ` : "Xe luân phiên · "}
+      {!n ? "chưa có chuyến sắp tới" : n.plate && n.driverName ? `${day}: ${n.plate}, ${n.driverName}` : <span className="text-accent-800">{day}: chưa xếp {n.plate ? "tài xế" : "xe"}</span>}
+    </span>
+  );
+}
+
 /** /routes: tuyến (điểm dừng, thời gian) và lịch chạy cố định của từng tuyến. */
 export function RoutesPage() {
   const q = useRoutes();
   const can = useCan()("fleet");
-  const [route, setRoute] = useState<Route | "new" | null>(null);
+  const [route, setRoute] = useState<Route | "new" | { back: Route } | null>(null);
+  const names = new Set(q.data?.map((r) => r.name.toLowerCase()));
   const [sched, setSched] = useState<{ route: Route; s: Schedule | null } | null>(null);
   return (
     <div>
@@ -28,7 +43,12 @@ export function RoutesPage() {
                   <h2 className="font-semibold text-slate-900">{r.name}{!r.active && <span className="badge ml-2 bg-slate-100 text-slate-600">Tạm ngừng</span>}</h2>
                   <p className="text-sm text-slate-500">{minutesText(r.durationMinutes)} · {r.stops.length} điểm dừng</p>
                 </div>
-                {can && <button type="button" className="btn-ghost" onClick={() => setRoute(r)}>Sửa tuyến</button>}
+                {can && (
+                  <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                    {!names.has(backName(r.name).toLowerCase()) && <button type="button" className="btn-ghost" onClick={() => setRoute({ back: r })}><Icon name="plus" className="size-4" />Tạo chiều về</button>}
+                    <button type="button" className="btn-ghost" onClick={() => setRoute(r)}>Sửa tuyến</button>
+                  </div>
+                )}
               </div>
               <ol className="mt-3 flex flex-wrap items-center gap-1 text-xs text-slate-600">
                 {r.stops.map((s, i) => (
@@ -51,7 +71,7 @@ export function RoutesPage() {
                         <span className="text-slate-600">{weekdaysText(s.weekdays)}</span>
                         <span className="text-slate-600">{s.layoutName}</span>
                         <span className="tabular-nums">{money(s.price)}</span>
-                        <span className="text-slate-500">{s.plate ?? "xe chọn sau"}{s.driverName ? ` · ${s.driverName}` : ""}</span>
+                        <CrewText s={s} />
                         {!s.active && <span className="badge bg-slate-100 text-slate-600">Tạm ngừng</span>}
                       </button>
                     </li>
@@ -62,29 +82,43 @@ export function RoutesPage() {
           ))}
         </div>
       )}
-      {route && <RouteModal route={route === "new" ? null : route} onClose={() => setRoute(null)} />}
+      {route && <RouteModal route={route === "new" || "back" in route ? null : route} from={route !== "new" && "back" in route ? backRoute(route.back) : undefined} onClose={() => setRoute(null)} />}
       {sched && <ScheduleModal route={sched.route} s={sched.s} onClose={() => setSched(null)} />}
     </div>
   );
 }
 
 type StopRow = { id?: number; name: string; offset: number | "" };
+type RouteDraft = { name: string; durationMinutes: number; stops: StopRow[] };
 
-function RouteModal({ route, onClose }: { route: Route | null; onClose: () => void }) {
-  const [name, setName] = useState(route?.name ?? "");
-  const [hours, setHours] = useState<number | "">(route ? Math.round((route.durationMinutes / 60) * 10) / 10 : "");
+/** "Phú Yên – Sài Gòn" thành "Sài Gòn – Phú Yên". */
+const backName = (name: string) => name.split(/\s+[–-]\s+/).reverse().join(" – ");
+
+/** Tuyến chiều về: điểm dừng đảo thứ tự, phút tính lại từ bến xuất phát mới (giả định chạy cùng thời gian; sửa lại được trước khi lưu). */
+const backRoute = (r: Route): RouteDraft => ({
+  name: backName(r.name), durationMinutes: r.durationMinutes,
+  stops: [...r.stops].reverse().map((s) => ({ name: s.name, offset: Math.max(0, r.durationMinutes - s.offsetMinutes) })),
+});
+
+/** Sửa tuyến (`route`), thêm tuyến mới, hoặc thêm tuyến điền sẵn từ `from` (tạo chiều về). */
+function RouteModal({ route, from, onClose }: { route: Route | null; from?: RouteDraft; onClose: () => void }) {
+  const init = route ?? from;
+  const [name, setName] = useState(init?.name ?? "");
+  // giữ chuỗi để gõ được số lẻ (10,5); dấu phẩy hay chấm đều được
+  const [hours, setHours] = useState(init ? String(Math.round((init.durationMinutes / 60) * 10) / 10).replace(".", ",") : "");
   const [active, setActive] = useState(route?.active ?? true);
-  const [stops, setStops] = useState<StopRow[]>(route?.stops.map((s) => ({ id: s.id, name: s.name, offset: s.offsetMinutes })) ?? [{ name: "", offset: 0 }, { name: "", offset: "" }]);
-  const duration = Math.round((Number(hours) || 0) * 60);
+  const [stops, setStops] = useState<StopRow[]>(route?.stops.map((s) => ({ id: s.id, name: s.name, offset: s.offsetMinutes })) ?? from?.stops ?? [{ name: "", offset: 0 }, { name: "", offset: "" }]);
+  const duration = Math.round((Number(hours.replace(",", ".")) || 0) * 60);
   const body = () => ({ name, durationMinutes: duration, active, stops: stops.map((s, i) => ({ id: s.id, name: s.name, offsetMinutes: i === stops.length - 1 && s.offset === "" ? duration : Number(s.offset) || 0 })) });
   const save = useSave(() => (route ? api.put(`/admin/routes/${route.id}`, body()) : api.post("/admin/routes", body())), ["routes"]);
   const set = (i: number, p: Partial<StopRow>) => setStops((l) => l.map((s, j) => (j === i ? { ...s, ...p } : s)));
   return (
-    <Modal title={route ? `Sửa tuyến ${route.name}` : "Thêm tuyến"} onClose={onClose}>
+    <Modal title={route ? `Sửa tuyến ${route.name}` : from ? "Tạo tuyến chiều về" : "Thêm tuyến"} onClose={onClose}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(undefined, { onSuccess: onClose }); }}>
+        {from && <p className="rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-800">Điểm dừng đã đảo chiều, giờ tới từng điểm tính theo chiều đi. Xem lại rồi lưu; sau đó thêm giờ chạy cho chiều về.</p>}
         <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
           <Field label="Tên tuyến"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Phú Yên – Sài Gòn" required /></Field>
-          <Field label="Thời gian chạy (giờ)"><input className="input" inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value === "" ? "" : Number(e.target.value.replace(",", ".")) || 0)} required /></Field>
+          <Field label="Thời gian chạy (giờ)"><input className="input" inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value.replace(/[^\d.,]/g, ""))} required /></Field>
         </div>
         <div>
           <div className="label">Điểm dừng (đón, trả khách) theo thứ tự</div>
@@ -101,6 +135,7 @@ function RouteModal({ route, onClose }: { route: Route | null; onClose: () => vo
           <button type="button" className="mt-2 text-sm font-medium text-brand-700 hover:underline" onClick={() => setStops((l) => [...l.slice(0, -1), { name: "", offset: "" }, l[l.length - 1]])}>+ Thêm điểm dừng giữa đường</button>
         </div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-brand-600" checked={active} onChange={(e) => setActive(e.target.checked)} />Tuyến đang chạy</label>
+        {save.error && <ErrorBox error={save.error} />}
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" className="btn-ghost" onClick={onClose}>Đóng</button>
           <button className="btn-primary" disabled={save.isPending}>{save.isPending ? "Đang lưu…" : "Lưu"}</button>
@@ -149,7 +184,7 @@ function ScheduleModal({ route, s, onClose }: { route: Route; s: Schedule | null
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Xe mặc định" hint="Đổi xe từng chuyến ở Điều xe">
             <select className="input" value={vehicleId} onChange={(e) => pickVehicle(e.target.value ? Number(e.target.value) : "")}>
-              <option value="">Chọn sau</option>
+              <option value="">Không cố định (xe luân phiên)</option>
               {vehicles.data?.filter((v) => v.status !== "RETIRED").map((v) => <option key={v.id} value={v.id}>{v.plate} · {v.seatCount} chỗ</option>)}
             </select>
           </Field>
@@ -161,13 +196,14 @@ function ScheduleModal({ route, s, onClose }: { route: Route; s: Schedule | null
           </Field>
           <Field label="Tài xế mặc định">
             <select className="input" value={driverId} onChange={(e) => setDriverId(e.target.value ? Number(e.target.value) : "")}>
-              <option value="">Chọn sau</option>
+              <option value="">Không cố định (theo xe)</option>
               {crew.data?.filter((c) => c.roles.includes("DRIVER")).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </Field>
         </div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-brand-600" checked={active} onChange={(e) => setActive(e.target.checked)} />Đang chạy (bỏ chọn để tạm ngừng giờ này)</label>
-        {s && <p className="text-xs text-slate-500">Lưu thay đổi thì các chuyến sắp tới chưa bán vé nào được tạo lại theo lịch mới. Chuyến đã có vé giữ nguyên, sửa tay ở Điều xe.</p>}
+        {s && <p className="text-xs text-slate-500">Lưu thì chuyến sắp tới chưa bán vé đổi theo lịch mới (xe, tổ lái điều xe đã xếp vẫn giữ). Chuyến đã có vé giữ nguyên, sửa tay ở Điều xe.</p>}
+        {save.error && <ErrorBox error={save.error} />}
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" className="btn-ghost" onClick={onClose}>Đóng</button>
           <button className="btn-primary" disabled={save.isPending || !weekdays.length}>{save.isPending ? "Đang lưu…" : "Lưu"}</button>

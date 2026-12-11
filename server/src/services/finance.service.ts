@@ -3,7 +3,7 @@ import { z } from "zod";
 import { audit } from "../lib/audit.js";
 import { HttpError, prisma } from "../lib/db.js";
 import { earnedCommission, sumBy, tripMoney } from "../lib/pnl.js";
-import { atVn, dateSchema, dateStr, dbDate, monthRange, vnDate } from "../lib/time.js";
+import { atVn, dateSchema, dateStr, dbDate, monthRange, vnDate, vnTime } from "../lib/time.js";
 import { tripLabel } from "./trips.service.js";
 
 export const CATEGORY_LABEL: Record<ExpenseCategory, string> = {
@@ -80,12 +80,14 @@ export async function report(orgId: number, q: z.infer<typeof reportQuery>) {
     include: {
       route: true, vehicle: true, crew: { include: { user: { select: { tripPay: true } } } },
       bookings: { select: { paidAmount: true, refunded: true, status: true, total: true, tickets: { select: { active: true, commission: true } } } }, expenses: { select: { amount: true, category: true } },
+      parcels: { select: { paidAmount: true, refunded: true } },
       _count: { select: { tickets: { where: { active: true } } } },
     },
     orderBy: { departAt: "asc" },
   });
   const rows = trips.map((t) => {
-    const m = tripMoney(t.bookings, RAN.has(t.status) ? t.crew.map((c) => c.user.tripPay) : [], t.expenses, earnedCommission(t.bookings));
+    // doanh thu chuyến: tiền vé và cước hàng gửi đã thu, trừ phần đã hoàn
+    const m = tripMoney([...t.bookings, ...t.parcels], RAN.has(t.status) ? t.crew.map((c) => c.user.tripPay) : [], t.expenses, earnedCommission(t.bookings));
     return { id: t.id, label: tripLabel(t), date: dateStr(t.date), status: t.status, route: t.route.name, plate: t.vehicle?.plate ?? null, vehicleId: t.vehicleId, seats: t._count.tickets, ...m };
   }).filter((r) => r.status !== "CANCELLED" || r.revenue || r.expenses);
 
@@ -123,10 +125,23 @@ export async function report(orgId: number, q: z.infer<typeof reportQuery>) {
     by: ["collectedById", "payMethod"], where: { orgId, paidAt: { gte: atVn(q.from, "00:00"), lt: new Date(atVn(q.to, "00:00").getTime() + 86_400_000) } },
     _sum: { paidAmount: true }, _count: true,
   });
-  const people = new Map((await prisma.user.findMany({ where: { id: { in: paid.map((p) => p.collectedById).filter((x): x is number => !!x) } } })).map((u) => [u.id, u]));
-  const collectors = paid.map((p) => ({
+  // cước hàng gửi cũng là tiền người thu đang giữ
+  const goods = await prisma.parcel.groupBy({
+    by: ["collectedById", "payMethod"], where: { orgId, paidAt: { gte: atVn(q.from, "00:00"), lt: new Date(atVn(q.to, "00:00").getTime() + 86_400_000) } },
+    _sum: { paidAmount: true }, _count: true,
+  });
+  const merged = new Map<string, { collectedById: number | null; payMethod: string | null; amount: number; bookings: number; parcels: number }>();
+  for (const [p, kind] of [...paid.map((x) => [x, "bookings"] as const), ...goods.map((x) => [x, "parcels"] as const)]) {
+    const k = `${p.collectedById}-${p.payMethod}`;
+    const cur = merged.get(k) ?? { collectedById: p.collectedById, payMethod: p.payMethod, amount: 0, bookings: 0, parcels: 0 };
+    cur.amount += p._sum.paidAmount ?? 0;
+    cur[kind] += p._count;
+    merged.set(k, cur);
+  }
+  const people = new Map((await prisma.user.findMany({ where: { id: { in: [...merged.values()].map((p) => p.collectedById).filter((x): x is number => !!x) } } })).map((u) => [u.id, u]));
+  const collectors = [...merged.values()].map((p) => ({
     name: p.collectedById ? people.get(p.collectedById)?.name ?? "--" : "Không rõ", roles: p.collectedById ? people.get(p.collectedById)?.roles ?? [] : [],
-    method: p.payMethod, amount: p._sum.paidAmount ?? 0, bookings: p._count,
+    method: p.payMethod, amount: p.amount, bookings: p.bookings, parcels: p.parcels,
   })).sort((a, b) => b.amount - a.amount);
 
   return {
@@ -150,12 +165,54 @@ export async function dashboard(orgId: number) {
   const sold = trips.reduce((s, t) => s + t._count.tickets, 0);
   const start = atVn(today, "00:00");
   const collected = await prisma.booking.aggregate({ where: { orgId, paidAt: { gte: start } }, _sum: { paidAmount: true } });
+  const fees = await prisma.parcel.aggregate({ where: { orgId, paidAt: { gte: start } }, _sum: { paidAmount: true } });
   const holds = await prisma.booking.count({ where: { orgId, status: "HOLD", holdUntil: { gt: new Date() } } });
+  const fleet = await fleetNow(orgId);
   return {
     date: today,
-    trips: trips.length, running: trips.filter((t) => t.status === "DEPARTED").length, done: trips.filter((t) => t.status === "ARRIVED").length,
+    // đang chạy: mọi chuyến đã xuất bến chưa báo tới (cả chuyến đêm qua); đã tới: báo tới trong hôm nay
+    trips: trips.length, running: fleet.filter((v) => v.state === "RUNNING").length,
+    done: await prisma.trip.count({ where: { orgId, status: "ARRIVED", arrivedAt: { gte: start } } }),
+    fleet,
     seats: { total: seatTotal, sold },
-    collectedToday: collected._sum.paidAmount ?? 0,
+    collectedToday: (collected._sum.paidAmount ?? 0) + (fees._sum.paidAmount ?? 0),
     holds,
   };
+}
+
+/** Quá giờ tới dự kiến chừng này phút mà tài xế chưa báo tới thì nhắc. */
+export const LATE_MIN = 30;
+
+/**
+ * Xe đang ở đâu, theo nút tài xế bấm: đang đón khách, đang chạy (quá giờ tới chưa báo), đã tới bến nào, hay bảo dưỡng.
+ * Kèm chuyến kế tiếp của xe; xe đang đỗ ở bến khác bến xuất phát của chuyến kế tiếp thì cảnh báo.
+ */
+export async function fleetNow(orgId: number) {
+  const now = new Date();
+  const include = { route: { include: { stops: { orderBy: { position: "asc" as const } } } }, crew: { where: { role: "DRIVER" as const }, include: { user: { select: { name: true } } } } };
+  const vehicles = await prisma.vehicle.findMany({ where: { orgId, status: { not: "RETIRED" } }, orderBy: { plate: "asc" } });
+  return Promise.all(vehicles.map(async (v) => {
+    const [live, last, next] = await Promise.all([
+      prisma.trip.findFirst({ where: { orgId, vehicleId: v.id, status: { in: ["BOARDING", "DEPARTED"] } }, orderBy: { departAt: "desc" }, include }),
+      prisma.trip.findFirst({ where: { orgId, vehicleId: v.id, status: "ARRIVED" }, orderBy: { arrivedAt: "desc" }, include }),
+      prisma.trip.findFirst({ where: { orgId, vehicleId: v.id, status: "SCHEDULED", departAt: { gte: new Date(now.getTime() - 6 * 3_600_000) } }, orderBy: { departAt: "asc" }, include }),
+    ]);
+    type T = NonNullable<typeof live>;
+    const brief = (t: T) => ({
+      id: t.id, route: t.route.name, date: vnDate(t.departAt), departTime: vnTime(t.departAt), arriveTime: vnTime(t.arriveAt),
+      from: t.route.stops[0]?.name ?? "", to: t.route.stops[t.route.stops.length - 1]?.name ?? "", driver: t.crew.map((c) => c.user.name).join(", ") || null,
+    });
+    const base = { id: v.id, plate: v.plate, next: next ? brief(next) : null };
+    if (live?.status === "DEPARTED") {
+      const late = Math.floor((now.getTime() - live.arriveAt.getTime()) / 60_000);
+      return { ...base, state: "RUNNING" as const, trip: brief(live), since: live.departedAt?.toISOString() ?? null, lateMinutes: late >= LATE_MIN ? late : 0, at: null, wrongPlace: false };
+    }
+    if (live) return { ...base, state: "BOARDING" as const, trip: brief(live), since: null, lateMinutes: 0, at: brief(live).from, wrongPlace: false };
+    if (v.status === "MAINTENANCE") return { ...base, state: "MAINTENANCE" as const, trip: null, since: null, lateMinutes: 0, at: null, wrongPlace: false };
+    const at = last ? brief(last).to : null;
+    return {
+      ...base, state: "PARKED" as const, trip: last ? brief(last) : null, since: last?.arrivedAt?.toISOString() ?? null, lateMinutes: 0, at,
+      wrongPlace: !!(at && next && brief(next).from !== at),
+    };
+  }));
 }

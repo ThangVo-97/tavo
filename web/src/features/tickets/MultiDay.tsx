@@ -117,7 +117,7 @@ function TripCell({ c, delay, onPick }: { c: Cell; delay: number; onPick: () => 
     <button
       type="button" onClick={onPick} style={{ animationDelay: `${delay}ms` }} title={`${c.layout} · ${money(c.price)}`}
       aria-label={`${c.departTime} ${fmtDay(c.date)} ${c.route.name}: ${t.label}, còn ${free}/${c.total} chỗ${c.held ? `, ${c.held} chỗ giữ online` : ""}`}
-      className={`relative flex min-h-20 animate-scale-in flex-col justify-between rounded-xl border-[1.5px] p-2 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-lift ${t.cls}`}
+      className={`relative flex min-h-20 animate-scale-in flex-col justify-between pressable rounded-xl border-[1.5px] p-2 text-left hover:-translate-y-0.5 hover:shadow-lift ${t.cls}`}
     >
       <div className="flex items-baseline justify-between gap-1">
         {live ? (

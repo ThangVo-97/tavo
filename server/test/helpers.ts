@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import bcrypt from "bcryptjs";
 import request from "supertest";
 import type { Role } from "@prisma/client";
@@ -6,7 +7,12 @@ import { prisma } from "../src/lib/db.js";
 import { buildSeats, PRESETS } from "../src/lib/seats.js";
 import { addDays, vnDate } from "../src/lib/time.js";
 
-export const app = createApp();
+/**
+ * Một server lắng nghe sẵn cho cả bộ test. Truyền thẳng app cho supertest thì mỗi request dựng server mới trên cổng ngẫu nhiên;
+ * kết nối giữ lại (keep-alive) có lúc đi nhầm sang server của request khác, làm test hỏng lúc được lúc không (socket hang up, sai mã lỗi).
+ */
+export const app = createServer(createApp()).listen(0);
+app.unref();
 export { prisma };
 
 export async function resetDb() {
@@ -58,4 +64,11 @@ export const tomorrow = () => addDays(vnDate(), 1);
 export async function tripTomorrow(as: request.Agent) {
   const r = await as.get(`/api/admin/trips?date=${tomorrow()}`);
   return r.body.trips[0] as { id: number; route: { stops: { id: number }[] } };
+}
+
+/** Dời giờ chạy của chuyến về sắp tới (30 phút nữa) để tài xế bắt đầu đón khách, xuất bến được. Ngày chạy giữ nguyên. */
+export async function departSoon(tripId: number, minutes = 30) {
+  const departAt = new Date(Date.now() + minutes * 60_000);
+  const t = await prisma.trip.findUniqueOrThrow({ where: { id: tripId }, include: { route: true } });
+  await prisma.trip.update({ where: { id: tripId }, data: { departAt, arriveAt: new Date(departAt.getTime() + t.route.durationMinutes * 60_000) } });
 }

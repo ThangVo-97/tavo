@@ -115,7 +115,7 @@ function SeatStep({ slug, tripId, onBack }: { slug: string; tripId: number; onBa
             <span className="inline-flex items-center gap-1"><span className="size-3.5 rounded bg-seat-picked" />Bạn chọn</span>
           </span>
         </div>
-        <SeatMap {...d.layout} seats={cells} selected={new Set(picked)} onSeat={toggle} />
+        <SeatMap key={tripId} {...d.layout} seats={cells} selected={new Set(picked)} onSeat={toggle} />
       </div>
       {picked.length > 0 && (
         <form className="card animate-fade-up space-y-3 p-4 sm:p-5" onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>

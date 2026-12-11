@@ -36,7 +36,7 @@ export const bookingInput = z.object({
 
 type NewBooking = {
   orgId: number; tripId: number; seats: string[]; name: string; salutation?: "ANH" | "CHI" | null; phone: string; pickupStopId?: number | null; dropoffStopId?: number | null; note?: string | null;
-  channel: "COUNTER" | "PHONE" | "ONLINE" | "PARTNER"; price?: number; pay?: PayMethod | null; holdMinutes?: number; actor?: User;
+  channel: "COUNTER" | "PHONE" | "ONLINE" | "PARTNER" | "ONBOARD"; price?: number; pay?: PayMethod | null; holdMinutes?: number; actor?: User;
   partnerId?: number | null; commission?: number;
 };
 
@@ -53,7 +53,9 @@ export async function place(b: NewBooking) {
     return await prisma.$transaction(async (tx) => {
       const trip = await tx.trip.findFirst({ where: { id: b.tripId, orgId: b.orgId }, include: { layout: true, route: { include: { stops: true } } } });
       if (!trip) throw new HttpError(404, "Không tìm thấy chuyến");
-      if (trip.status !== "SCHEDULED" && trip.status !== "BOARDING") throw new HttpError(400, "Chuyến đã xuất bến hoặc đã hủy, không bán vé được");
+      // khách vẫy dọc đường: tài xế bán được cả khi xe đã xuất bến
+      const open = b.channel === "ONBOARD" ? ["SCHEDULED", "BOARDING", "DEPARTED"] : ["SCHEDULED", "BOARDING"];
+      if (!open.includes(trip.status)) throw new HttpError(400, "Chuyến đã xuất bến hoặc đã hủy, không bán vé được");
       const codes = new Set(seatsOf(trip.layout).map((s) => s.code));
       const bad = seats.filter((s) => !codes.has(s));
       if (bad.length) throw new HttpError(400, `Xe không có ghế ${bad.join(", ")}`);
@@ -88,11 +90,11 @@ export async function place(b: NewBooking) {
           holdUntil: b.channel === "ONLINE" ? new Date(Date.now() + (b.holdMinutes ?? 15) * 60_000) : null,
           paidAmount: b.pay ? total : 0, payMethod: b.pay ?? null, paidAt: b.pay ? new Date() : null, collectedById: b.pay ? b.actor?.id : null,
           createdById: b.actor?.id ?? null,
-          tickets: { create: seats.map((s) => ({ tripId: trip.id, seatCode: s, price, commission })) },
+          tickets: { create: seats.map((s) => ({ tripId: trip.id, seatCode: s, price, commission, boardedAt: b.channel === "ONBOARD" ? new Date() : null })) },
         },
       });
       await audit(b.orgId, b.actor?.id ?? null, "booking.create",
-        `${b.channel === "ONLINE" ? "Khách đặt online" : "Bán"} ${seats.length} vé (${seats.join(", ")}) chuyến ${tripLabel(trip)} cho ${booking.name}${partner ? ` qua CTV ${partner.name}` : ""}${b.pay ? ", đã thu tiền" : ""}`, tx);
+        `${b.channel === "ONLINE" ? "Khách đặt online" : b.channel === "ONBOARD" ? `${b.actor?.name ?? "Tài xế"} bán trên xe` : "Bán"} ${seats.length} vé (${seats.join(", ")}) chuyến ${tripLabel(trip)} cho ${booking.name}${partner ? ` qua CTV ${partner.name}` : ""}${b.pay ? ", đã thu tiền" : ""}`, tx);
       return booking;
     });
   } catch (e) {
@@ -122,7 +124,7 @@ export function bookingView(b: BookingFull) {
     holdUntil: b.holdUntil?.toISOString() ?? null, total: b.total, paidAmount: b.paidAmount, refunded: b.refunded, payMethod: b.payMethod,
     paidAt: b.paidAt?.toISOString() ?? null, collectedBy: b.collectedBy?.name ?? null, createdBy: b.createdBy?.name ?? null, createdAt: b.createdAt.toISOString(),
     pickup: b.pickup ? { id: b.pickup.id, name: b.pickup.name } : null, dropoff: b.dropoff ? { id: b.dropoff.id, name: b.dropoff.name } : null,
-    seats: b.tickets.filter((t) => t.active).map((t) => ({ ticketId: t.id, code: t.seatCode, price: t.price, commission: t.commission, boarded: !!t.boardedAt })),
+    seats: b.tickets.filter((t) => t.active).map((t) => ({ ticketId: t.id, code: t.seatCode, price: t.price, commission: t.commission, boarded: !!t.boardedAt, noShow: !!t.noShowAt })),
     partner: b.partner, commission: b.tickets.filter((t) => t.active).reduce((s, t) => s + t.commission, 0),
     cancelledSeats: b.tickets.filter((t) => !t.active).map((t) => t.seatCode),
     trip: { id: b.trip.id, label: tripLabel(b.trip), date: vnDate(b.trip.departAt), departTime: vnTime(b.trip.departAt), route: b.trip.route.name, status: b.trip.status },
@@ -150,7 +152,7 @@ export async function seatMap(orgId: number, tripId: number) {
         ...s,
         ticket: t ? {
           id: t.id, bookingId: t.booking.id, code: t.booking.code, name: t.booking.name, salutation: t.booking.salutation, phone: t.booking.phone, status: t.booking.status, channel: t.booking.channel,
-          holdUntil: t.booking.holdUntil?.toISOString() ?? null, pickup: t.booking.pickup?.name ?? null, note: t.booking.note, boarded: !!t.boardedAt, price: t.price,
+          holdUntil: t.booking.holdUntil?.toISOString() ?? null, pickup: t.booking.pickup?.name ?? null, note: t.booking.note, boarded: !!t.boardedAt, noShow: !!t.noShowAt, price: t.price,
           partner: t.booking.partner?.name ?? null,
         } : null,
       };
@@ -179,6 +181,15 @@ export async function search(orgId: number, q: string) {
       ],
     },
     include: bookingInclude, orderBy: { createdAt: "desc" }, take: 60,
+  });
+  return list.map(bookingView);
+}
+
+/** Chỗ khách đang giữ online, chưa hết hạn: phòng vé gọi xác nhận. Sắp hết hạn xếp trước. */
+export async function holds(orgId: number) {
+  const list = await prisma.booking.findMany({
+    where: { orgId, status: "HOLD", holdUntil: { gt: new Date() } },
+    include: bookingInclude, orderBy: { holdUntil: "asc" }, take: 100,
   });
   return list.map(bookingView);
 }
@@ -305,7 +316,7 @@ export async function updateInfo(actor: User, id: number, input: z.infer<typeof 
 export async function setBoarded(orgId: number, ticketId: number, boarded: boolean) {
   const t = await prisma.ticket.findFirstOrThrow({ where: { id: ticketId, active: true, booking: { orgId } }, include: { booking: true } });
   if (t.booking.status === "HOLD") throw new HttpError(400, "Vé đang giữ chỗ chưa xác nhận, gọi phòng vé xác nhận trước");
-  await prisma.ticket.update({ where: { id: ticketId }, data: { boardedAt: boarded ? new Date() : null } });
+  await prisma.ticket.update({ where: { id: ticketId }, data: { boardedAt: boarded ? new Date() : null, ...(boarded ? { noShowAt: null } : {}) } });
   return { ok: true };
 }
 

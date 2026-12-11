@@ -11,7 +11,8 @@ const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWin
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={qc}>
-      <BrowserRouter>
+      {/* chuyển trang trong startTransition: dựng trang mới không chặn hiệu ứng menu đang chạy */}
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <ToastProvider><App /></ToastProvider>
       </BrowserRouter>
     </QueryClientProvider>

@@ -54,6 +54,8 @@ export function checkRoles(rs: Role[]): Role[] | string {
   const out = sortRoles(rs);
   if (!out.length) return "Chọn ít nhất một vai trò";
   if (out.includes("PARTNER")) return "Tài khoản cộng tác viên tạo ở trang Cộng tác viên";
-  if (out.includes("OWNER") && out.some((r) => r !== "OWNER" && !CREW.includes(r))) return "Chủ nhà xe đã có toàn quyền quản lý, chỉ ghép thêm tài xế, phụ xe";
+  // tài xế, phụ xe chỉ dùng app trên điện thoại, không làm việc ở trang quản lý
+  if (out.some((r) => CREW.includes(r)) && out.length > 1) return "Tài xế, phụ xe không kiêm việc quản lý, văn phòng";
+  if (out.includes("OWNER") && out.includes("AGENT")) return "Chủ nhà xe đã có toàn quyền quản lý, không cần thêm văn phòng";
   return out;
 }

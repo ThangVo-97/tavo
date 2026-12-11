@@ -70,12 +70,14 @@ function Frame({ sub, children }: { sub?: string; children: ReactNode }) {
   const logout = useLogout();
   const me = useMe().data;
   return (
-    <div className="mx-auto min-h-dvh max-w-lg pb-10">
-      <header className="brand-surface sticky top-0 z-20 flex items-center gap-2 px-3 py-3">
-        <div className="min-w-0 flex-1"><Logo light sub={sub ?? me?.name} /></div>
-        <button type="button" className="rounded-xl p-2 hover:bg-white/10" onClick={() => logout.mutate()} aria-label="Đăng xuất"><Icon name="logout" /></button>
+    <div className="min-h-dvh pb-10">
+      <header className="brand-surface sticky top-0 z-20">
+        <div className="mx-auto flex max-w-lg items-center gap-2 px-3 py-3 md:max-w-2xl">
+          <div className="min-w-0 flex-1"><Logo light sub={sub ?? me?.name} /></div>
+          <button type="button" className="rounded-xl p-2 hover:bg-white/10" onClick={() => logout.mutate()} aria-label="Đăng xuất"><Icon name="logout" /></button>
+        </div>
       </header>
-      <div className="space-y-4 p-3">{children}</div>
+      <div className="mx-auto max-w-lg space-y-4 p-3 md:max-w-2xl md:p-4">{children}</div>
     </div>
   );
 }
@@ -141,7 +143,7 @@ function SeatStep({ tripId, commission, onBack, onBooked }: { tripId: number; co
           <span className="inline-flex items-center gap-1"><span className="size-3 rounded-sm bg-sky-400" />Khách của bạn</span>
           <span className="inline-flex items-center gap-1"><span className="size-3 rounded-sm bg-brand-500" />Đang chọn</span>
         </div>
-        <SeatMap {...d.layout} seats={cells} selected={new Set(picked)} onSeat={toggle} />
+        <SeatMap key={tripId} {...d.layout} seats={cells} selected={new Set(picked)} onSeat={toggle} />
       </div>
       {picked.length > 0 && (
         <form className="card animate-fade-up space-y-3 p-4" onSubmit={(e) => { e.preventDefault(); book.mutate(undefined, { onSuccess: () => { setPicked([]); onBooked(); } }); }}>

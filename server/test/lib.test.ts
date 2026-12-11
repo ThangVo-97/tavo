@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { findConflicts } from "../src/lib/conflicts.js";
+import { findConflicts, weeklyClash } from "../src/lib/conflicts.js";
 import { tripMoney } from "../src/lib/pnl.js";
 import { buildSeats, cellsProblem, PRESETS } from "../src/lib/seats.js";
 import { addDays, atVn, isoWeekday, monthRange, vnDate, vnTime } from "../src/lib/time.js";
-import { normalizePhone, personName } from "../src/lib/util.js";
+import { failLimiter, normalizePhone, personName } from "../src/lib/util.js";
 
 describe("sơ đồ ghế", () => {
   it("mẫu có đúng số chỗ", () => {
@@ -34,6 +34,17 @@ describe("giờ Việt Nam", () => {
 });
 
 describe("trùng lịch", () => {
+  it("giờ chạy cố định trong tuần: chồng giờ, quay đầu, chuyến đêm Chủ nhật sang thứ Hai", () => {
+    const all = [1, 2, 3, 4, 5, 6, 7];
+    // 07:30 chạy 11 giờ tới 18:30; 19:00 cùng ngày chỉ cách 30 phút: vừa đủ quay đầu
+    expect(weeklyClash({ departTime: "07:30", weekdays: all, minutes: 660 }, { departTime: "19:00", weekdays: all, minutes: 660 })).toBe(null);
+    expect(weeklyClash({ departTime: "07:30", weekdays: all, minutes: 660 }, { departTime: "18:45", weekdays: all, minutes: 660 })).toBe(1);
+    // khác ngày chạy thì không chồng
+    expect(weeklyClash({ departTime: "08:00", weekdays: [1, 3, 5], minutes: 300 }, { departTime: "08:00", weekdays: [2, 4, 6], minutes: 300 })).toBe(null);
+    // 22:00 Chủ nhật chạy tới sáng thứ Hai, chồng chuyến 06:00 thứ Hai
+    expect(weeklyClash({ departTime: "06:00", weekdays: [1], minutes: 120 }, { departTime: "22:00", weekdays: [7], minutes: 600 })).toBe(1);
+  });
+
   const slot = (id: number, from: string, to: string, vehicleId: number | null, crewIds: number[]) => ({ id, departAt: new Date(from), arriveAt: new Date(to), vehicleId, crewIds, label: `#${id}` });
   it("cùng xe chồng giờ, tính cả 30 phút quay đầu", () => {
     const s = [slot(1, "2027-01-01T00:00Z", "2027-01-01T05:00Z", 7, []), slot(2, "2027-01-01T05:20Z", "2027-01-01T09:00Z", 7, [])];
@@ -56,5 +67,18 @@ describe("khác", () => {
     expect(normalizePhone("+84 912 345 678")).toBe("0912345678");
     expect(normalizePhone("12345")).toBeNull();
     expect(personName("  nguyễn  văn AN ")).toBe("Nguyễn Văn An");
+  });
+});
+
+describe("khóa đăng nhập sai nhiều lần", () => {
+  it("chỉ tính lần sai; đúng thì xóa đếm", () => {
+    const l = failLimiter(3, 60_000);
+    for (let i = 0; i < 20; i++) expect(l.blocked("a")).toBe(false); // đăng nhập đúng nhiều lần không bị khóa
+    l.fail("a"); l.fail("a");
+    expect(l.blocked("a")).toBe(false);
+    l.reset("a"); // đúng mật khẩu
+    l.fail("a"); l.fail("a"); l.fail("a");
+    expect(l.blocked("a")).toBe(true);
+    expect(l.blocked("b")).toBe(false);
   });
 });

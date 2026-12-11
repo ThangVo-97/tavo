@@ -3,20 +3,24 @@ import type { User } from "@prisma/client";
 import { z } from "zod";
 import { HttpError, prisma } from "../lib/db.js";
 import { isCrew, isPartner, isStaff, permsOf, rolesLabel } from "../lib/roles.js";
-import { normalizePhone, rateLimiter } from "../lib/util.js";
+import { failLimiter, normalizePhone } from "../lib/util.js";
 
 export const loginInput = z.object({ phone: z.string().trim(), password: z.string().min(1) });
 export const passwordInput = z.object({ current: z.string().min(1), next: z.string().min(6, "Mật khẩu mới ít nhất 6 ký tự") });
 
-const loginLimit = rateLimiter(10, 15 * 60_000);
+const loginFails = failLimiter(10, 15 * 60_000);
 
 /** Đăng nhập bằng SĐT + mật khẩu. Sai quá 10 lần trong 15 phút (theo SĐT) thì tạm khóa. */
 export async function login(input: z.infer<typeof loginInput>) {
   const phone = normalizePhone(input.phone);
   if (!phone) throw new HttpError(400, "Số điện thoại không đúng");
-  if (!loginLimit(phone)) throw new HttpError(429, "Sai quá nhiều lần, thử lại sau 15 phút");
+  if (loginFails.blocked(phone)) throw new HttpError(429, "Sai quá nhiều lần, thử lại sau 15 phút");
   const u = await prisma.user.findUnique({ where: { phone } });
-  if (!u || !(await bcrypt.compare(input.password, u.passwordHash))) throw new HttpError(401, "Sai số điện thoại hoặc mật khẩu");
+  if (!u || !(await bcrypt.compare(input.password, u.passwordHash))) {
+    loginFails.fail(phone);
+    throw new HttpError(401, "Sai số điện thoại hoặc mật khẩu");
+  }
+  loginFails.reset(phone);
   if (!u.active) throw new HttpError(403, "Tài khoản đã bị khóa, liên hệ chủ nhà xe");
   return u;
 }

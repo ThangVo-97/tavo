@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { homeOf, type Perm } from "../lib/api";
+import { homeOf, officePhone, type Perm } from "../lib/api";
 import { useMe } from "../lib/session";
 import { Shell } from "../components/Shell";
 import { Empty, ErrorBox, Spinner } from "../components/ui";
@@ -19,14 +19,17 @@ import { SettingsPage } from "../features/settings/SettingsPage";
 import { StaffPage } from "../features/staff/StaffPage";
 import { TicketsPage } from "../features/tickets/TicketsPage";
 import { DispatchPage } from "../features/trips/DispatchPage";
+import { ParcelsPage } from "../features/parcels/ParcelsPage";
+import { OfficeApp } from "../features/office/OfficeApp";
 
 /** Trang quản lý: phải đăng nhập và có vai trò quản lý; `perm` thì phải có quyền đó. */
-function Staff({ perm, children }: { perm?: Perm; children: ReactNode }) {
+function Staff({ perm, home, children }: { perm?: Perm; home?: boolean; children: ReactNode }) {
   const me = useMe();
   if (me.isPending) return <Spinner full />;
   if (me.error) return <div className="p-4"><ErrorBox error={me.error} /></div>;
   if (!me.data) return <Navigate to="/login" replace />;
   if (!me.data.staff) return <Navigate to={homeOf(me.data)} replace />;
+  if (home && officePhone(me.data)) return <Navigate to="/m" replace />;
   return <Shell>{perm && !me.data.perms.includes(perm) ? <Empty icon="alert">Bạn chưa có quyền xem trang này. Nhờ chủ nhà xe cấp thêm.</Empty> : children}</Shell>;
 }
 
@@ -35,6 +38,15 @@ function Crew({ children }: { children: ReactNode }) {
   if (me.isPending) return <Spinner full />;
   if (!me.data) return <Navigate to="/login" replace />;
   if (!me.data.crew) return <Navigate to={homeOf(me.data)} replace />;
+  return <>{children}</>;
+}
+
+/** App bán vé trên điện thoại cho văn phòng: cần quyền bán vé, không có khung menu bên. */
+function Office({ children }: { children: ReactNode }) {
+  const me = useMe();
+  if (me.isPending) return <Spinner full />;
+  if (!me.data) return <Navigate to="/login" replace />;
+  if (!me.data.perms.includes("tickets")) return <Navigate to={homeOf(me.data)} replace />;
   return <>{children}</>;
 }
 
@@ -56,9 +68,11 @@ export function App() {
       <Route path="/driver" element={<Crew><DriverHome /></Crew>} />
       <Route path="/driver/trips/:id" element={<Crew><DriverTrip /></Crew>} />
       <Route path="/ctv" element={<Partner><PartnerApp /></Partner>} />
-      <Route path="/" element={<Staff><DashboardPage /></Staff>} />
+      <Route path="/m" element={<Office><OfficeApp /></Office>} />
+      <Route path="/" element={<Staff home><DashboardPage /></Staff>} />
       <Route path="/tickets" element={<Staff perm="tickets"><TicketsPage /></Staff>} />
       <Route path="/dispatch" element={<Staff><DispatchPage /></Staff>} />
+      <Route path="/parcels" element={<Staff perm="tickets"><ParcelsPage /></Staff>} />
       <Route path="/routes" element={<Staff><RoutesPage /></Staff>} />
       <Route path="/vehicles" element={<Staff><VehiclesPage /></Staff>} />
       <Route path="/staff" element={<Staff perm="staff"><StaffPage /></Staff>} />

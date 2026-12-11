@@ -52,8 +52,8 @@ export function TicketsPage() {
       {multi ? <MultiDay from={date} onFrom={(d) => set("date", d)} onPick={pick} /> : board.isPending ? <Spinner full /> : !board.data ? <ErrorBox error={board.error} /> : trips.length === 0 ? (
         <Empty icon="ticket">Ngày này chưa có chuyến nào. Thêm lịch chạy ở mục Tuyến, lịch chạy hoặc thêm chuyến tăng cường ở Điều xe.</Empty>
       ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
-          <div className="lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
+        <div className="grid items-start gap-4 md:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)]">
+          <div className="md:sticky md:top-4 md:max-h-[calc(100dvh-2rem)] md:overflow-y-auto">
             <TripList trips={trips} value={tripId} onChange={(id) => set("trip", String(id))} />
           </div>
           {trip && <TripDesk key={trip.id} trip={trip} onOpen={setOpen} />}
@@ -75,8 +75,8 @@ function TripDesk({ trip, onOpen }: { trip: Trip; onOpen: (bookingId: number) =>
   const cells: SeatCell[] = map.data.seats.map((s) => ({
     ...s,
     state: !s.ticket ? "free" : s.ticket.status === "HOLD" ? "hold" : s.ticket.status === "PAID" ? "paid" : "booked",
-    sub: s.ticket ? callName(s.ticket.salutation, s.ticket.name) : undefined, phone: s.ticket?.phone, boarded: s.ticket?.boarded,
-    tip: s.ticket ? [callName(s.ticket.salutation, s.ticket.name, true), fmtPhone(s.ticket.phone), `Đón: ${s.ticket.pickup ?? "bến xuất phát"}`, ...(s.ticket.partner ? [`Qua CTV: ${s.ticket.partner}`] : []), ...(s.ticket.note ? [s.ticket.note] : [])] : undefined,
+    sub: s.ticket ? (s.ticket.noShow ? "không có mặt" : callName(s.ticket.salutation, s.ticket.name)) : undefined, phone: s.ticket?.phone || undefined, boarded: s.ticket?.boarded,
+    tip: s.ticket ? [callName(s.ticket.salutation, s.ticket.name, true), ...(s.ticket.phone ? [fmtPhone(s.ticket.phone)] : []), ...(s.ticket.noShow ? ["Tài xế báo không có mặt ở điểm đón"] : []), `Đón: ${s.ticket.pickup ?? "bến xuất phát"}`, ...(s.ticket.partner ? [`Qua CTV: ${s.ticket.partner}`] : []), ...(s.ticket.note ? [s.ticket.note] : [])] : undefined,
   }));
   const tap = (s: SeatCell) => {
     const t = map.data.seats.find((x) => x.code === s.code)?.ticket;
@@ -111,9 +111,9 @@ function TripDesk({ trip, onOpen }: { trip: Trip; onOpen: (bookingId: number) =>
       </div>
       {tab === "seats" ? (
         <>
-          <div className="card animate-fade-up space-y-5 p-3 sm:p-6">
+          <div className="card animate-fade-up space-y-5 p-3 sm:p-6 md:p-4 xl:p-6">
             <SeatSummary seats={cells} picked={picked.length} />
-            <SeatMap {...map.data.layout} seats={cells} selected={new Set(picked)} onSeat={tap} />
+            <SeatMap key={trip.id} {...map.data.layout} seats={cells} selected={new Set(picked)} onSeat={tap} />
           </div>
           {picked.length > 0 && <div className="animate-fade-up"><SellPanel key={picked.join()} trip={trip} seats={[...picked].sort()} onClear={() => setPicked([])} onDone={(b) => {
             setPicked([]);

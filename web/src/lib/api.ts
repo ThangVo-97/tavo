@@ -34,4 +34,12 @@ export type Perm = "fleet" | "dispatch" | "tickets" | "finance" | "expenses" | "
 export type Me = { id: number; name: string; phone: string; roles: Role[]; roleLabel: string; crew: boolean; staff: boolean; partner: boolean; perms: Perm[]; org: { id: number; name: string; publicSlug: string } };
 
 /** Trang đầu của từng loại tài khoản. */
-export const homeOf = (me: Me) => (me.staff ? "/" : me.crew ? "/driver" : me.partner ? "/ctv" : "/login");
+export const homeOf = (me: Me) => (me.staff ? (officePhone(me) ? "/m" : "/") : me.crew ? "/driver" : me.partner ? "/ctv" : "/login");
+
+/** Văn phòng, phòng vé (không phải chủ xe) dùng điện thoại: vào thẳng app bán vé trên điện thoại /m, trừ khi đã chọn dùng bản đầy đủ. iPad (từ 768px) dùng bản đầy đủ. */
+export const officePhone = (me: Me) =>
+  me.perms.includes("tickets") && !me.roles.includes("OWNER") && typeof window !== "undefined" &&
+  window.matchMedia("(max-width: 767px)").matches && localStorage.getItem(VIEW_KEY) !== "full";
+/** Người dùng chọn bản điện thoại hay bản đầy đủ (nhớ trên máy này). */
+export const VIEW_KEY = "tavo.view";
+export const chooseView = (v: "phone" | "full") => localStorage.setItem(VIEW_KEY, v);

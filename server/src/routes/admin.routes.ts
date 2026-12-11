@@ -5,6 +5,7 @@ import { dateSchema, vnDate } from "../lib/time.js";
 import * as bookings from "../services/bookings.service.js";
 import * as finance from "../services/finance.service.js";
 import * as fleet from "../services/fleet.service.js";
+import * as parcels from "../services/parcels.service.js";
 import * as partners from "../services/partners.service.js";
 import * as routes from "../services/routes.service.js";
 import * as settings from "../services/settings.service.js";
@@ -51,7 +52,10 @@ adminRouter.patch("/schedules/:id", requirePerm("fleet"), async (req, res) => re
 const dayQuery = z.object({ date: dateSchema.default(() => vnDate()) });
 adminRouter.get("/trips", async (req, res) => res.json(await trips.board(org(req), dayQuery.parse(req.query).date)));
 adminRouter.get("/availability", requirePerm("tickets"), async (req, res) => res.json(await trips.availability(org(req), trips.availabilityQuery.parse(req.query))));
+adminRouter.post("/trips/plan", requirePerm("dispatch"), async (req, res) => res.json(await trips.plan(org(req), trips.planInput.parse(req.body))));
+adminRouter.post("/trips/bulk", requirePerm("dispatch"), async (req, res) => res.status(201).json(await trips.createMany(req.user!, trips.bulkInput.parse(req.body))));
 adminRouter.post("/trips", requirePerm("dispatch"), async (req, res) => res.status(201).json(await trips.createExtra(req.user!, trips.extraTripInput.parse(req.body))));
+adminRouter.get("/busy", requirePerm("dispatch"), async (req, res) => res.json(await trips.busyFor(org(req), trips.busyQuery.parse(req.query))));
 adminRouter.get("/trips/:id", async (req, res) => res.json(await trips.detail(org(req), id(req))));
 adminRouter.patch("/trips/:id", requirePerm("dispatch"), async (req, res) => res.json(await trips.update(req.user!, id(req), trips.tripPatch.parse(req.body))));
 adminRouter.post("/trips/:id/status", requirePerm("dispatch"), async (req, res) => res.json(await trips.setStatus(req.user!, id(req), trips.statusInput.parse(req.body).status)));
@@ -61,6 +65,17 @@ adminRouter.get("/trips/:id/bookings", async (req, res) => res.json(await bookin
 
 // ---------- bán vé ----------
 adminRouter.get("/bookings", requirePerm("tickets"), async (req, res) => res.json(await bookings.search(org(req), bookings.searchQuery.parse(req.query).q)));
+// ---------- hàng gửi theo xe ----------
+adminRouter.get("/parcels", requirePerm("tickets"), async (req, res) => res.json(await parcels.ofDay(org(req), parcels.listQuery.parse(req.query).date)));
+adminRouter.get("/parcels/search", requirePerm("tickets"), async (req, res) => res.json(await parcels.search(org(req), parcels.searchQuery.parse(req.query).q)));
+adminRouter.get("/trips/:id/parcels", async (req, res) => res.json(await parcels.ofTrip(org(req), id(req))));
+adminRouter.post("/parcels", requirePerm("tickets"), async (req, res) => res.status(201).json(await parcels.create(req.user!, parcels.parcelInput.parse(req.body))));
+adminRouter.post("/parcels/:id/pay", requirePerm("tickets"), async (req, res) => res.json(await parcels.pay(req.user!, id(req), parcels.payInput.parse(req.body).method)));
+adminRouter.post("/parcels/:id/deliver", requirePerm("tickets"), async (req, res) => res.json(await parcels.deliver(req.user!, id(req), parcels.deliverInput.parse(req.body).method)));
+adminRouter.post("/parcels/:id/cancel", requirePerm("tickets"), async (req, res) => res.json(await parcels.cancel(req.user!, id(req))));
+adminRouter.post("/parcels/:id/move", requirePerm("tickets"), async (req, res) => res.json(await parcels.move(req.user!, id(req), parcels.moveInput.parse(req.body).tripId)));
+
+adminRouter.get("/holds", requirePerm("tickets"), async (req, res) => res.json(await bookings.holds(org(req))));
 adminRouter.get("/customers/:phone", requirePerm("tickets"), async (req, res) => res.json(await bookings.customer(org(req), String(req.params.phone))));
 adminRouter.post("/bookings", requirePerm("tickets"), async (req, res) => res.status(201).json(await bookings.create(req.user!, bookings.bookingInput.parse(req.body))));
 adminRouter.get("/bookings/:id", requirePerm("tickets"), async (req, res) => res.json(await bookings.get(org(req), id(req))));

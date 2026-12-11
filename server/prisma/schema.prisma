@@ -51,12 +51,35 @@ enum Channel {
   ONLINE
   /// qua cộng tác viên (phòng vé ghi hộ hoặc CTV tự đặt)
   PARTNER
+  /// tài xế, phụ xe bán trên xe cho khách vẫy dọc đường
+  ONBOARD
+}
+
+enum IncidentKind {
+  BREAKDOWN
+  TRAFFIC
+  ACCIDENT
+  OTHER
 }
 
 /// cách gọi khách: "anh Nam", "chị Mai"
 enum Salutation {
   ANH
   CHI
+}
+
+/// hàng gửi theo xe: chờ lên xe → đã lên xe → đã giao (hoặc hủy trước khi lên xe)
+enum ParcelStatus {
+  WAITING
+  LOADED
+  DELIVERED
+  CANCELLED
+}
+
+/// ai trả cước: người gửi trả khi gửi, hay người nhận trả khi lấy hàng
+enum ParcelPayer {
+  SENDER
+  RECEIVER
 }
 
 enum PayMethod {
@@ -101,6 +124,7 @@ model Organization {
   logs      AuditLog[]
   partners  Partner[]
   payouts   PartnerPayout[]
+  parcels   Parcel[]
 }
 
 /// Nhân viên nhà xe, kể cả tài xế và phụ xe. Đăng nhập bằng SĐT + mật khẩu.
@@ -130,6 +154,9 @@ model User {
   logs             AuditLog[]
   partner          Partner?
   payoutsMade      PartnerPayout[]
+  incidents        TripIncident[]
+  parcelsCreated   Parcel[]        @relation("parcelCreatedBy")
+  parcelsCollected Parcel[]        @relation("parcelCollectedBy")
 
   @@index([orgId])
 }
@@ -196,9 +223,11 @@ model RouteStop {
   name          String
   offsetMinutes Int
 
-  route   Route     @relation(fields: [routeId], references: [id], onDelete: Cascade)
-  pickups Booking[] @relation("pickup")
-  drops   Booking[] @relation("dropoff")
+  route       Route     @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  pickups     Booking[] @relation("pickup")
+  drops       Booking[] @relation("dropoff")
+  parcelsFrom Parcel[]  @relation("parcelFrom")
+  parcelsTo   Parcel[]  @relation("parcelTo")
 
   @@index([routeId])
 }
@@ -244,15 +273,17 @@ model Trip {
   note       String?
   createdAt  DateTime   @default(now())
 
-  org      Organization @relation(fields: [orgId], references: [id])
-  route    Route        @relation(fields: [routeId], references: [id])
-  schedule Schedule?    @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
-  layout   SeatLayout   @relation(fields: [layoutId], references: [id])
-  vehicle  Vehicle?     @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
-  crew     TripCrew[]
-  bookings Booking[]
-  tickets  Ticket[]
-  expenses Expense[]
+  org       Organization   @relation(fields: [orgId], references: [id])
+  route     Route          @relation(fields: [routeId], references: [id])
+  schedule  Schedule?      @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  layout    SeatLayout     @relation(fields: [layoutId], references: [id])
+  vehicle   Vehicle?       @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  crew      TripCrew[]
+  bookings  Booking[]
+  tickets   Ticket[]
+  expenses  Expense[]
+  incidents TripIncident[]
+  parcels   Parcel[]
 
   @@unique([scheduleId, date])
   @@index([orgId, date])
@@ -321,6 +352,8 @@ model Ticket {
   commission Int       @default(0)
   active     Boolean   @default(true)
   boardedAt  DateTime?
+  /// tài xế báo khách không có mặt ở điểm đón
+  noShowAt   DateTime?
   createdAt  DateTime  @default(now())
 
   booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
@@ -401,4 +434,64 @@ model PartnerPayout {
   createdBy User?        @relation(fields: [createdById], references: [id])
 
   @@index([partnerId])
+}
+
+/// Sự cố tài xế báo từ trên xe (hỏng xe, kẹt xe…); còn mở thì hiện thành cảnh báo của chuyến cho văn phòng.
+model TripIncident {
+  id           Int          @id @default(autoincrement())
+  orgId        Int
+  tripId       Int
+  kind         IncidentKind
+  note         String?
+  reportedById Int
+  resolvedAt   DateTime?
+  createdAt    DateTime     @default(now())
+
+  trip       Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  reportedBy User @relation(fields: [reportedById], references: [id])
+
+  @@index([tripId])
+}
+
+/// Hàng gửi theo chuyến (ký gửi). Văn phòng nhận ở bến hoặc tài xế nhận dọc đường; tài xế báo lên xe, giao cho người nhận.
+/// Cước tính vào doanh thu chuyến khi đã thu (paidAmount − refunded); người thu giữ tiền mặt như tiền vé.
+model Parcel {
+  id            Int          @id @default(autoincrement())
+  orgId         Int
+  tripId        Int
+  code          String       @unique
+  /// mô tả hàng: "2 thùng xoài", "1 xe máy"
+  description   String
+  pieces        Int          @default(1)
+  senderName    String
+  senderPhone   String
+  receiverName  String
+  receiverPhone String
+  fromStopId    Int?
+  toStopId      Int?
+  fee           Int
+  payer         ParcelPayer
+  status        ParcelStatus @default(WAITING)
+  paidAmount    Int          @default(0)
+  refunded      Int          @default(0)
+  payMethod     PayMethod?
+  paidAt        DateTime?
+  collectedById Int?
+  loadedAt      DateTime?
+  deliveredAt   DateTime?
+  cancelledAt   DateTime?
+  note          String?
+  createdById   Int?
+  createdAt     DateTime     @default(now())
+
+  org         Organization @relation(fields: [orgId], references: [id])
+  trip        Trip         @relation(fields: [tripId], references: [id])
+  from        RouteStop?   @relation("parcelFrom", fields: [fromStopId], references: [id], onDelete: SetNull)
+  to          RouteStop?   @relation("parcelTo", fields: [toStopId], references: [id], onDelete: SetNull)
+  collectedBy User?        @relation("parcelCollectedBy", fields: [collectedById], references: [id])
+  createdBy   User?        @relation("parcelCreatedBy", fields: [createdById], references: [id])
+
+  @@index([tripId])
+  @@index([orgId, receiverPhone])
+  @@index([orgId, senderPhone])
 }

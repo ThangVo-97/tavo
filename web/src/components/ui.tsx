@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./Icon";
 import { addDays, today } from "../lib/format";
 
@@ -104,7 +105,8 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
       document.body.style.overflow = prev;
     };
   }, [onClose]);
-  return (
+  // vẽ thẳng vào body: nằm trên mọi thứ (thanh tab điện thoại, vùng nội dung có stacking context riêng cho hiệu ứng chuyển trang)
+  return createPortal(
     <div className="fixed inset-0 z-50 flex animate-fade-in items-end justify-center bg-slate-950/40 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-label={title} className={`flex max-h-[92dvh] w-full animate-sheet-up flex-col rounded-t-3xl bg-white shadow-2xl sm:animate-scale-in sm:rounded-2xl ${wide ? "sm:max-w-3xl" : "sm:max-w-lg"}`}>
         <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-slate-300 sm:hidden" aria-hidden />
@@ -114,7 +116,8 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
         </div>
         <div className="overflow-y-auto p-4">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -132,7 +135,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[60] flex flex-col items-center gap-2 px-4">
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(1rem+var(--toast-lift,0px))] z-[60] flex flex-col items-center gap-2 px-4">
         {list.map((t) => (
           <div key={t.id} role="status" className={`pointer-events-auto flex max-w-md animate-toast-in items-center gap-2 rounded-xl px-4 py-2.5 text-sm text-white shadow-lift ${t.kind === "error" ? "bg-red-700" : "bg-slate-900"}`}>
             <Icon name={t.kind === "error" ? "alert" : "check"} className="size-4 shrink-0" />{t.text}
@@ -162,7 +165,7 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
     <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100/80 p-1" role="tablist">
       {options.map((o) => (
         <button key={o.value} type="button" role="tab" aria-selected={value === o.value} onClick={() => onChange(o.value)}
-          className={`rounded-lg px-3 py-1.5 text-sm font-medium transition duration-200 ${value === o.value ? "bg-white text-brand-800 shadow-card" : "text-slate-600 hover:text-slate-900"}`}>
+          className={`pressable rounded-lg px-3 py-1.5 text-sm font-medium ${value === o.value ? "bg-white text-brand-800 shadow-card" : "text-slate-600 hover:text-slate-900"}`}>
           {o.label}
         </button>
       ))}

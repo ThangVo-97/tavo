@@ -13,16 +13,9 @@ import { PhoneInput } from "../../components/PhoneInput";
 const ROLES: { v: Role; label: string; help: string }[] = [
   { v: "OWNER", label: "Chủ nhà xe", help: "Toàn quyền: xe, tuyến, điều xe, bán vé, tiền, nhân viên, cài đặt" },
   { v: "AGENT", label: "Văn phòng", help: "Phòng vé kiêm kế toán: bán vé, thu tiền, đổi / hủy vé, chi phí, lãi lỗ, cộng tác viên" },
-  { v: "DRIVER", label: "Tài xế, phụ xe", help: "App tài xế: chuyến của mình, danh sách khách, thu tiền, ghi chi phí. Lái hay phụ xe chọn ở từng chuyến" },
+  { v: "DRIVER", label: "Tài xế, phụ xe", help: "Chỉ dùng app tài xế trên điện thoại: chuyến của mình, danh sách khách, thu tiền, ghi chi phí. Lái hay phụ xe chọn ở từng chuyến" },
 ];
-/** Tick một vai trò, giữ bộ vai trò hợp lệ: chủ nhà xe đã đủ quyền quản lý nên không ghép với văn phòng. */
-function toggleRole(rs: Role[], r: Role, on: boolean): Role[] {
-  if (!on) return rs.filter((x) => x !== r);
-  let next = [...rs, r];
-  if (r === "OWNER") next = next.filter((x) => x !== "AGENT");
-  if (r === "AGENT") next = next.filter((x) => x !== "OWNER");
-  return ROLES.map((x) => x.v).filter((x) => next.includes(x));
-}
+// mỗi người một vai trò: chủ nhà xe đã đủ quyền quản lý, tài xế, phụ xe không dùng trang quản lý
 
 /** /staff: nhân viên và tài khoản đăng nhập (chủ nhà xe). */
 export function StaffPage() {
@@ -80,12 +73,12 @@ function StaffModal({ u, onClose }: { u: Staff | null; onClose: () => void }) {
           <Field label="Số điện thoại (đăng nhập)"><PhoneInput value={f.phone} onChange={(phone) => set({ phone })} required /></Field>
         </div>
         <fieldset>
-          <legend className="mb-1 text-sm font-medium text-slate-700">Vai trò <span className="font-normal text-slate-500">· chọn nhiều nếu người này kiêm việc</span></legend>
-          <div className="grid gap-1.5 sm:grid-cols-2">
+          <legend className="mb-1 text-sm font-medium text-slate-700">Vai trò</legend>
+          <div className="grid gap-1.5">
             {ROLES.map((r) => (
               <label key={r.v} className={`flex gap-2 rounded-lg border p-2.5 text-sm ${f.roles.includes(r.v) ? "border-brand-300 bg-brand-50" : "border-slate-200"} ${self ? "opacity-60" : "cursor-pointer"}`}>
-                <input type="checkbox" className="mt-0.5 accent-brand-600" checked={f.roles.includes(r.v)} disabled={self}
-                  onChange={(e) => set({ roles: toggleRole(f.roles, r.v, e.target.checked) })} />
+                <input type="radio" name="role" className="mt-0.5 accent-brand-600" checked={f.roles.includes(r.v)} disabled={self}
+                  onChange={() => set({ roles: [r.v] })} />
                 <span><span className="font-medium">{r.label}</span><span className="block text-xs text-slate-500">{r.help}</span></span>
               </label>
             ))}

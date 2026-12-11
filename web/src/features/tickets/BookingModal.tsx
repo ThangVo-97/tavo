@@ -39,7 +39,7 @@ function View({ b, setMode }: { b: Booking; setMode: (m: Mode) => void }) {
         <span className="text-xs text-slate-500">{CHANNEL_LABEL[b.channel]} · {fmtDateTime(b.createdAt)}{b.createdBy ? ` · ${b.createdBy}` : ""}</span>
       </div>
       <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1.5 text-sm">
-        <dt className="text-slate-500">Khách</dt><dd className="font-medium">{callName(b.salutation, b.name, true)} · <a className="text-brand-700 hover:underline" href={`tel:${b.phone}`}>{fmtPhone(b.phone)}</a></dd>
+        <dt className="text-slate-500">Khách</dt><dd className="font-medium">{callName(b.salutation, b.name, true)}{b.phone && <> · <a className="text-brand-700 hover:underline" href={`tel:${b.phone}`}>{fmtPhone(b.phone)}</a></>}</dd>
         <dt className="text-slate-500">Chuyến</dt><dd>{b.trip.label}</dd>
         <dt className="text-slate-500">Đón / trả</dt><dd>{b.pickup?.name ?? "--"} → {b.dropoff?.name ?? "--"}</dd>
         {b.partner && <><dt className="text-slate-500">Cộng tác viên</dt><dd>{b.partner.name} · hoa hồng {money(b.commission)}</dd></>}
@@ -57,7 +57,7 @@ function View({ b, setMode }: { b: Booking; setMode: (m: Mode) => void }) {
           <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
             {b.seats.map((s) => (
               <li key={s.ticketId} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-                <span><b>{s.code}</b> · {money(s.price)}</span>
+                <span><b>{s.code}</b> · {money(s.price)}{s.noShow && <span className="badge ml-2 bg-red-50 text-red-700">Tài xế báo không có mặt</span>}</span>
                 {/* chỉ đánh dấu lên xe khi xe đang đón khách hoặc đã xuất bến */}
                 {live && b.status !== "HOLD" && (b.trip.status === "BOARDING" || b.trip.status === "DEPARTED") && (
                   <label className="flex min-h-10 cursor-pointer items-center gap-2">
@@ -139,7 +139,7 @@ function MoveForm({ b, onDone }: { b: Booking; onDone: () => void }) {
           {alts.data.map((t) => <option key={t.id} value={t.id}>{t.date.slice(8)}/{t.date.slice(5, 7)} {t.departTime} · {t.route.name} · còn {t.seats.total - t.seats.sold} chỗ</option>)}
         </select>
       )}
-      {to && map.data && <SeatMap {...map.data.layout} seats={cells} selected={new Set(picked)} onSeat={toggle} size="sm" />}
+      {to && map.data && <SeatMap key={to} {...map.data.layout} seats={cells} selected={new Set(picked)} onSeat={toggle} size="sm" />}
       <div className="flex justify-end gap-2">
         <button type="button" className="btn-ghost" onClick={onDone}>Quay lại</button>
         <button type="button" className="btn-primary" disabled={picked.length !== need || m.isPending} onClick={() => m.mutate(undefined, { onSuccess: onDone })}>

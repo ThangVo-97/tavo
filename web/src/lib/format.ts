@@ -53,3 +53,7 @@ export function callName(s: Salutation | null | undefined, name: string, full = 
   const w = s === "ANH" ? "anh" : "chị";
   return `${full ? w[0].toUpperCase() + w.slice(1) : w} ${n}`;
 }
+
+/** Viết hoa chữ đầu mỗi tiếng, giống cách máy chủ lưu tên khách ("trần văn a" → "Trần Văn A"). */
+export const personName = (s: string) =>
+  s.trim().replace(/\s+/g, " ").toLocaleLowerCase("vi").replace(/(^|\s)(\p{L})/gu, (_m, sp: string, c: string) => sp + c.toLocaleUpperCase("vi"));

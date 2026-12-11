@@ -83,7 +83,7 @@ export function ReportPage() {
                   <ul className="divide-y divide-slate-100 text-sm">
                     {r.collectors.map((c, i) => (
                       <li key={i} className="flex justify-between gap-2 py-1.5">
-                        <span>{c.name} <span className="text-xs text-slate-500">· {c.method === "CASH" ? "tiền mặt" : c.method === "TRANSFER" ? "chuyển khoản" : "--"} · {c.bookings} vé</span></span>
+                        <span>{c.name} <span className="text-xs text-slate-500">· {c.method === "CASH" ? "tiền mặt" : c.method === "TRANSFER" ? "chuyển khoản" : "--"} · {[c.bookings && `${c.bookings} vé`, c.parcels && `${c.parcels} đơn hàng`].filter(Boolean).join(", ")}</span></span>
                         <span className="tabular-nums">{money(c.amount)}</span>
                       </li>
                     ))}

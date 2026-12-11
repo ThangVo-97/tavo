@@ -13,12 +13,13 @@ export type Trip = {
   crew: { userId: number; name: string; phone: string; role: "DRIVER" | "ASSISTANT" }[];
   seats: { total: number; sold: number; boarded: number; held: number; unpaid: number };
   revenue: number;
+  parcels: { count: number; pieces: number; waiting: number; delivered: number };
   warnings: string[];
 };
 
 export type SeatTicket = {
   id: number; bookingId: number; code: string; name: string; salutation: Salutation | null; phone: string; status: BookingStatus; channel: Channel;
-  holdUntil: string | null; pickup: string | null; note: string | null; boarded: boolean; price: number; partner: string | null;
+  holdUntil: string | null; pickup: string | null; note: string | null; boarded: boolean; noShow: boolean; price: number; partner: string | null;
 };
 export type SeatMapData = {
   layout: { id: number; name: string; floors: number; rows: number; cols: number };
@@ -31,7 +32,7 @@ export type Booking = {
   holdUntil: string | null; total: number; paidAmount: number; refunded: number; payMethod: "CASH" | "TRANSFER" | null;
   paidAt: string | null; collectedBy: string | null; createdBy: string | null; createdAt: string;
   pickup: { id: number; name: string } | null; dropoff: { id: number; name: string } | null;
-  seats: { ticketId: number; code: string; price: number; boarded: boolean }[]; cancelledSeats: string[];
+  seats: { ticketId: number; code: string; price: number; boarded: boolean; noShow: boolean }[]; cancelledSeats: string[];
   trip: { id: number; label: string; date: string; departTime: string; route: string; status: TripStatus };
 };
 
@@ -41,5 +42,5 @@ export const STATUS_TONE: Record<TripStatus, string> = {
 };
 export const BOOKING_LABEL: Record<BookingStatus, string> = { HOLD: "Giữ chỗ online", BOOKED: "Chưa thu tiền", PAID: "Đã thu tiền", CANCELLED: "Đã hủy" };
 export const BOOKING_TONE: Record<BookingStatus, string> = { HOLD: "bg-accent-100 text-accent-800", BOOKED: "bg-sky-100 text-sky-800", PAID: "bg-ok-50 text-ok-800", CANCELLED: "bg-red-50 text-red-700" };
-export type Channel = "COUNTER" | "PHONE" | "ONLINE" | "PARTNER";
-export const CHANNEL_LABEL = { COUNTER: "Tại quầy", PHONE: "Qua điện thoại", ONLINE: "Online", PARTNER: "Qua cộng tác viên" } as const;
+export type Channel = "COUNTER" | "PHONE" | "ONLINE" | "PARTNER" | "ONBOARD";
+export const CHANNEL_LABEL = { COUNTER: "Tại quầy", PHONE: "Qua điện thoại", ONLINE: "Online", PARTNER: "Qua cộng tác viên", ONBOARD: "Tài xế bán dọc đường" } as const;

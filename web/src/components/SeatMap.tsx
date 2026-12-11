@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { fmtPhone } from "../lib/format";
 
@@ -21,9 +21,9 @@ export const SEAT_LEGEND: { state: SeatState; label: string }[] = [
   { state: "free", label: "Trống" }, { state: "hold", label: "Giữ chỗ online" }, { state: "booked", label: "Đã đặt, chưa thu" }, { state: "paid", label: "Đã thu tiền" },
 ];
 
-/** md: ghế lớn dần theo màn hình (bán vé, khách đặt). sm: xem trước trong card nhỏ, hộp thoại. */
+/** md: ghế lớn dần theo màn hình (bán vé, khách đặt); iPad nhỏ lại chút cho hai tầng nằm cạnh nhau bên danh sách chuyến. sm: xem trước trong card nhỏ, hộp thoại. */
 const SIZE = {
-  md: "gap-4 sm:gap-8 [--seat:3.4rem] [--seat-h:4rem] sm:[--seat:4.75rem] sm:[--seat-h:5.25rem] xl:[--seat:5.5rem] xl:[--seat-h:5.5rem]",
+  md: "gap-4 sm:gap-8 [--seat:3.4rem] [--seat-h:4rem] sm:[--seat:4.75rem] sm:[--seat-h:5.25rem] md:gap-6 md:[--seat:4.25rem] md:[--seat-h:4.75rem] xl:gap-8 xl:[--seat:5.5rem] xl:[--seat-h:5.5rem]",
   sm: "gap-3 [--seat:2.9rem] [--seat-h:2.9rem]",
 } as const;
 
@@ -85,12 +85,19 @@ export function SeatMap({ floors, rows, cols, seats, selected, onSeat, highlight
 function Seat({ s, order, small, picked, lit, onSeat }: { s: SeatCell; order: number; small: boolean; picked: boolean; lit: boolean; onSeat?: (s: SeatCell) => void }) {
   const label = SEAT_LEGEND.find((l) => l.state === s.state)?.label;
   const mark = picked || s.state === "paid" ? "check" : s.state === "hold" ? "clock" : null;
+  // ghế vừa có người (bán xong, hoặc máy khác vừa bán): lật như tấm thẻ sang màu mới, dấu tích bật vào sau
+  const [last, setLast] = useState(s.state);
+  const [flips, setFlips] = useState(0);
+  if (last !== s.state) {
+    setLast(s.state);
+    if (s.state !== "free") setFlips((n) => n + 1);
+  }
   return (
     <div className="group relative animate-scale-in" style={{ animationDelay: `${120 + order * 12}ms` }}>
       <button
-        type="button" disabled={!onSeat || s.state === "taken"} onClick={() => onSeat?.(s)}
+        key={flips} type="button" disabled={!onSeat || s.state === "taken"} onClick={() => onSeat?.(s)}
         aria-pressed={picked} aria-label={`Ghế ${s.code}${s.state !== "free" ? `, ${label ?? "đã có người"}` : ""}${s.sub ? `, ${s.sub}` : ""}`}
-        className={`relative flex h-(--seat-h) w-full flex-col items-center justify-center overflow-hidden rounded-xl border-[1.5px] pt-1.5 leading-tight font-semibold transition duration-200 disabled:cursor-default
+        className={`pressable relative flex h-(--seat-h) w-full flex-col items-center justify-center overflow-hidden rounded-xl border-[1.5px] pt-1.5 leading-tight font-semibold disabled:cursor-default ${flips ? "animate-seat-flip" : ""}
           ${small ? "text-[11px]" : "text-xs sm:text-sm"}
           ${picked ? "animate-pop border-brand-600 bg-seat-picked text-white shadow-glow" : TONE[s.state]}
           ${lit ? "ring-2 ring-accent-400 ring-offset-2" : ""}`}
@@ -106,7 +113,7 @@ function Seat({ s, order, small, picked, lit, onSeat }: { s: SeatCell; order: nu
           </span>
         )}
         {mark && !small && (
-          <span className={`absolute top-0.5 right-1 hidden size-4 items-center justify-center rounded-full sm:flex ${picked ? "bg-white text-brand-600" : s.state === "paid" ? "bg-ok-500 text-white" : "animate-pulse-ring bg-accent-400 text-white"}`} aria-hidden>
+          <span className={`absolute top-0.5 right-1 hidden size-4 items-center justify-center rounded-full sm:flex ${picked ? "bg-white text-brand-600" : s.state === "paid" ? `bg-ok-500 text-white ${flips ? "animate-check-in [animation-delay:380ms]" : ""}` : "animate-pulse-ring bg-accent-400 text-white"}`} aria-hidden>
             <Icon name={mark} className="size-3" />
           </span>
         )}

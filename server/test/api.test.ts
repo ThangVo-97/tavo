@@ -1,7 +1,7 @@
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addDays, vnDate } from "../src/lib/time.js";
-import { app, login, makeUser, prisma, resetDb, setup, tomorrow, tripTomorrow } from "./helpers.js";
+import { app, departSoon, login, makeUser, prisma, resetDb, setup, tomorrow, tripTomorrow } from "./helpers.js";
 
 beforeEach(resetDb);
 
@@ -24,21 +24,22 @@ describe("đăng nhập và quyền", () => {
     expect((await d.get("/api/admin/trips")).status).toBe(403);
     expect((await d.get("/api/driver/trips")).status).toBe(200);
   });
-  it("một người nhiều vai trò: quyền là hợp, vào được cả quản lý và app tài xế", async () => {
+  it("tài xế, phụ xe không kiêm quản lý: chỉ có app tài xế; đổi sang văn phòng thì mất app tài xế", async () => {
     const { org, as } = await setup();
     const u = await makeUser(org.id, "DRIVER");
     const x = await login(u.phone);
+    expect((await x.get("/api/auth/me")).body).toMatchObject({ roles: ["DRIVER"], crew: true, staff: false, perms: [] });
     expect((await x.get("/api/admin/trips")).status).toBe(403);
-    // chủ nhà xe ghép thêm văn phòng (thứ tự gửi lên không quan trọng)
-    const r = await as.patch(`/api/admin/staff/${u.id}`).send({ roles: ["DRIVER", "AGENT"] });
-    expect(r.status).toBe(200);
-    expect(r.body.roles).toEqual(["AGENT", "DRIVER"]);
-    const me = (await x.get("/api/auth/me")).body;
-    expect(me).toMatchObject({ roles: ["AGENT", "DRIVER"], roleLabel: "Văn phòng · Tài xế, phụ xe", crew: true, staff: true, perms: ["tickets", "finance", "expenses", "partners"] });
-    expect((await x.get("/api/driver/trips")).status).toBe(200);
+    for (const roles of [["DRIVER", "AGENT"], ["OWNER", "DRIVER"]]) {
+      expect((await as.patch(`/api/admin/staff/${u.id}`).send({ roles })).status).toBe(400);
+    }
+    expect((await as.post("/api/admin/staff").send({ name: "Tài Xế Mới", phone: "0912000099", roles: ["AGENT", "DRIVER"], password: "123456" })).status).toBe(400);
+    // chuyển hẳn sang văn phòng
+    expect((await as.patch(`/api/admin/staff/${u.id}`).send({ roles: ["AGENT"] })).status).toBe(200);
+    expect((await x.get("/api/auth/me")).body).toMatchObject({ roles: ["AGENT"], crew: false, staff: true, perms: ["tickets", "finance", "expenses", "partners"] });
+    expect((await x.get("/api/driver/trips")).status).toBe(403);
     expect((await x.get(`/api/admin/report?from=${vnDate()}&to=${vnDate()}`)).status).toBe(200);
-    // vẫn trong danh sách tổ lái
-    expect((await as.get("/api/admin/crew")).body.map((c: { id: number }) => c.id)).toContain(u.id);
+    expect((await as.get("/api/admin/crew")).body.map((c: { id: number }) => c.id)).not.toContain(u.id);
   });
   it("bộ vai trò không hợp lệ bị từ chối; không tự đổi vai trò của mình", async () => {
     const { org, as, owner } = await setup();
@@ -49,10 +50,9 @@ describe("đăng nhập và quyền", () => {
     expect((await as.patch(`/api/admin/staff/${owner.id}`).send({ roles: ["OWNER", "DRIVER"] })).status).toBe(400);
     // gửi lại đúng bộ vai trò của mình (thứ tự khác) thì không tính là đổi
     expect((await as.patch(`/api/admin/staff/${owner.id}`).send({ roles: ["OWNER"], name: "Chủ Xe Mới" })).status).toBe(200);
-    // chủ nhà xe kiêm tài xế vẫn được tính là chủ nhà xe
-    const second = await makeUser(org.id, ["OWNER", "DRIVER"]);
+    // còn chủ nhà xe khác thì đổi được chủ cũ sang vai trò khác
+    const second = await makeUser(org.id, "OWNER");
     expect((await (await login(second.phone)).patch(`/api/admin/staff/${owner.id}`).send({ roles: ["DRIVER"] })).status).toBe(200);
-    expect((await (await login(second.phone)).get("/api/driver/trips")).status).toBe(200);
   });
   it("không khóa được chủ nhà xe cuối cùng; không xem dữ liệu nhà xe khác", async () => {
     const a = await setup();
@@ -78,15 +78,140 @@ describe("chuyến theo lịch", () => {
     expect(await prisma.trip.count()).toBe(1);
     expect((await as.get(`/api/admin/trips?date=${addDays(vnDate(), -3)}`)).body.trips).toHaveLength(0);
   });
+  it("giờ chạy: cùng tuyến không trùng giờ; xe, tài xế mặc định không chồng giờ; sửa lịch giữ xe điều xe đã xếp", async () => {
+    const { as, schedule, route, layout, vehicle, driver } = await setup();
+    const base = { routeId: route.id, weekdays: [1, 2, 3, 4, 5, 6, 7], layoutId: layout.id, price: 200_000 };
+    // tuyến 5 giờ: 08:00 tới 13:00, quay đầu 30 phút
+    expect((await as.post("/api/admin/schedules").send({ ...base, departTime: "08:00" })).status).toBe(409);
+    const clash = await as.post("/api/admin/schedules").send({ ...base, departTime: "13:15", vehicleId: vehicle.id });
+    expect(clash.status).toBe(409);
+    expect(clash.body.error).toMatch(/51B-111.11.*08:00/);
+    expect((await as.post("/api/admin/schedules").send({ ...base, departTime: "13:15", driverId: driver.id })).status).toBe(409);
+    expect((await as.post("/api/admin/schedules").send({ ...base, departTime: "13:30", vehicleId: vehicle.id, driverId: driver.id })).status).toBe(201);
+    expect((await as.post("/api/admin/schedules").send({ ...base, departTime: "13:15" })).status).toBe(201);
+
+    // điều xe đổi xe chuyến ngày mai; sửa giờ lịch thì chuyến đó dời giờ nhưng giữ xe đã xếp
+    const trip = await tripTomorrow(as);
+    const other = await prisma.vehicle.create({ data: { orgId: route.orgId, plate: "51B-222.22", layoutId: layout.id } });
+    await prisma.trip.update({ where: { id: trip.id }, data: { vehicleId: other.id } });
+    const r = await as.patch(`/api/admin/schedules/${schedule.id}`).send({ departTime: "07:00" });
+    expect(r.status).toBe(200);
+    expect(r.body.keptAssigned).toBeGreaterThanOrEqual(1);
+    const t = await prisma.trip.findUniqueOrThrow({ where: { id: trip.id } });
+    expect(t.vehicleId).toBe(other.id);
+    expect(t.departAt.toISOString()).toBe(new Date(`${tomorrow()}T07:00:00+07:00`).toISOString());
+  });
+
+  it("lịch không cố định xe: trang Tuyến cho xem chuyến sắp tới đã xếp xe, tài xế nào", async () => {
+    const { as, schedule, vehicle, driver } = await setup();
+    await prisma.schedule.update({ where: { id: schedule.id }, data: { vehicleId: null, driverId: null } });
+    const trip = await tripTomorrow(as);
+    const list = async () => (await as.get("/api/admin/routes")).body[0].schedules[0];
+    expect((await list()).next).toMatchObject({ date: tomorrow(), plate: null, driverName: null });
+    await prisma.trip.update({ where: { id: trip.id }, data: { vehicleId: vehicle.id, crew: { create: { userId: driver.id, role: "DRIVER" } } } });
+    expect((await list()).next).toMatchObject({ date: tomorrow(), plate: "51B-111.11", driverName: driver.name });
+  });
+
   it("cảnh báo xe trùng giờ, GPLX hết hạn, chưa có tài xế", async () => {
     const { as, route, layout, vehicle, driver } = await setup();
     await prisma.user.update({ where: { id: driver.id }, data: { licenseExpiry: new Date("2020-01-01") } });
-    const extra = await as.post("/api/admin/trips").send({ routeId: route.id, date: tomorrow(), departTime: "10:00", layoutId: layout.id, price: 200_000, vehicleId: vehicle.id });
+    // xếp xe đang bận thì chặn; xe đã lỡ xếp trùng từ trước (lịch cố định, đổi giờ…) thì cảnh báo
+    const busy = await as.post("/api/admin/trips").send({ routeId: route.id, date: tomorrow(), departTime: "10:00", layoutId: layout.id, price: 200_000, vehicleId: vehicle.id });
+    expect(busy.status).toBe(409);
+    expect(busy.body.error).toMatch(/^Xe 51B-111.11 trùng chuyến 08:00/);
+    const extra = await as.post("/api/admin/trips").send({ routeId: route.id, date: tomorrow(), departTime: "10:00", layoutId: layout.id, price: 200_000 });
     expect(extra.status).toBe(201);
+    await prisma.trip.update({ where: { id: extra.body.id }, data: { vehicleId: vehicle.id } });
     const { trips } = (await as.get(`/api/admin/trips?date=${tomorrow()}`)).body;
     expect(trips[0].warnings.join("|")).toMatch(/GPLX.*hết hạn/);
     expect(trips[0].warnings.join("|")).toMatch(/51B-111.11 trùng giờ/);
     expect(trips[1].warnings).toContain("Chưa có tài xế");
+  });
+  it("xếp nhiều tài xế, phụ xe; xe, người trùng giờ (tính quay đầu) bị khóa, không xếp được", async () => {
+    const { as, org, route, layout, vehicle, driver } = await setup();
+    const t = await tripTomorrow(as);
+    const [d2, h1, h2] = [await makeUser(org.id, "DRIVER"), await makeUser(org.id, "DRIVER"), await makeUser(org.id, "DRIVER")];
+    const crew = [{ userId: driver.id, role: "DRIVER" }, { userId: d2.id, role: "DRIVER" }, { userId: h1.id, role: "ASSISTANT" }, { userId: h2.id, role: "ASSISTANT" }];
+    const r = await as.patch(`/api/admin/trips/${t.id}`).send({ crew });
+    expect(r.status).toBe(200);
+    expect(r.body.crew).toHaveLength(4);
+    expect((await as.patch(`/api/admin/trips/${t.id}`).send({ crew: [{ userId: h1.id, role: "ASSISTANT" }] })).body.error).toMatch(/ít nhất một tài xế/);
+
+    // chuyến 13:10 cùng ngày: chuyến 08:00 tới 13:00, quay đầu 30 phút nên xe và cả tổ lái đều bận
+    const extra = (await as.post("/api/admin/trips").send({ routeId: route.id, date: tomorrow(), departTime: "13:10", layoutId: layout.id, price: 200_000 })).body;
+    const q = `/api/admin/busy?routeId=${route.id}&date=${tomorrow()}&departTime=13:10&exclude=${extra.id}`;
+    const busy = (await as.get(q)).body;
+    expect(Object.keys(busy.vehicles).map(Number)).toEqual([vehicle.id]);
+    expect(Object.keys(busy.crew).map(Number).sort()).toEqual([driver.id, d2.id, h1.id, h2.id].sort());
+    expect(busy.crew[h2.id]).toMatch(/^trùng chuyến 08:00/);
+    expect((await as.patch(`/api/admin/trips/${extra.id}`).send({ vehicleId: vehicle.id })).status).toBe(409);
+    const blocked = await as.patch(`/api/admin/trips/${extra.id}`).send({ crew: [{ userId: d2.id, role: "DRIVER" }] });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error).toMatch(new RegExp(`^${d2.name} trùng chuyến 08:00`));
+    // 13:30 trở đi thì rảnh
+    expect((await as.get(q.replace("13:10", "13:30"))).body).toEqual({ vehicles: {}, crew: {} });
+    expect((await as.patch(`/api/admin/trips/${extra.id}`).send({ departTime: "13:30", vehicleId: vehicle.id, crew })).status).toBe(200);
+    // đổi giờ chuyến về lại chồng giờ thì chặn
+    expect((await as.patch(`/api/admin/trips/${extra.id}`).send({ departTime: "12:00" })).status).toBe(409);
+  });
+  it("tạo chuyến tăng cường nhiều ngày: xem trước ngày nào tạo được, chọn ngày, chặn ngày đã có chuyến hoặc xe trùng giờ", async () => {
+    const { as, org, route, layout, vehicle, driver } = await setup();
+    const h = await makeUser(org.id, "DRIVER");
+    const [d1, d2, d3] = [1, 2, 3].map((n) => addDays(vnDate(), n));
+    // 08:00 trùng chuyến theo lịch (cùng tuyến cùng giờ); 10:00 trùng xe, tài xế của chuyến 08:00
+    let p = (await as.post("/api/admin/trips/plan").send({ routeId: route.id, departTime: "08:00", from: d1, to: d3 })).body;
+    expect(p.map((x: { ok: boolean }) => x.ok)).toEqual([false, false, false]);
+    expect(p[0].reason).toBe("Đã có chuyến 08:00");
+    p = (await as.post("/api/admin/trips/plan").send({ routeId: route.id, departTime: "10:00", from: d1, to: d3, vehicleId: vehicle.id })).body;
+    expect(p[0]).toMatchObject({ ok: false, reason: expect.stringMatching(/^Xe 51B-111.11 trùng chuyến 08:00/) });
+    p = (await as.post("/api/admin/trips/plan").send({ routeId: route.id, departTime: "10:00", from: d1, to: d3, crew: [driver.id] })).body;
+    expect(p[0].reason).toMatch(new RegExp(`^${driver.name} trùng chuyến 08:00`));
+    // 14:00 rảnh (08:00 tới 13:00, quay đầu 30 phút)
+    p = (await as.post("/api/admin/trips/plan").send({ routeId: route.id, departTime: "14:00", from: d1, to: d3, vehicleId: vehicle.id, crew: [driver.id, h.id] })).body;
+    expect(p).toEqual([d1, d2, d3].map((date) => ({ date, ok: true })));
+
+    const body = { routeId: route.id, departTime: "14:00", layoutId: layout.id, price: 300_000, vehicleId: vehicle.id, crew: [{ userId: driver.id, role: "DRIVER" }, { userId: h.id, role: "ASSISTANT" }], note: "Tết" };
+    const r = await as.post("/api/admin/trips/bulk").send({ ...body, dates: [d1, d3] });
+    expect(r.status).toBe(201);
+    expect(r.body).toEqual({ created: 2 });
+    const day3 = (await as.get(`/api/admin/trips?date=${d3}`)).body.trips;
+    expect(day3.find((t: { departTime: string }) => t.departTime === "14:00")).toMatchObject({ price: 300_000, note: "Tết", vehicle: { id: vehicle.id }, crew: [expect.objectContaining({ role: "DRIVER" }), expect.objectContaining({ role: "ASSISTANT" })] });
+    expect((await as.get(`/api/admin/trips?date=${d2}`)).body.trips.some((t: { departTime: string }) => t.departTime === "14:00")).toBe(false);
+    // tạo lại ngày đã có thì chặn cả lần (không tạo ngày nào)
+    const again = await as.post("/api/admin/trips/bulk").send({ ...body, dates: [d2, d3] });
+    expect(again.status).toBe(409);
+    expect(again.body.error).toMatch(/Không tạo được 1 ngày/);
+    expect((await as.get(`/api/admin/trips?date=${d2}`)).body.trips.some((t: { departTime: string }) => t.departTime === "14:00")).toBe(false);
+    expect((await as.post("/api/admin/trips/plan").send({ routeId: route.id, departTime: "14:00", from: d1, to: addDays(d1, 70) })).status).toBe(400);
+  });
+  it("tạo chuyến có quay đầu: mỗi ngày thêm chuyến chiều về cùng xe, tổ lái; quay đầu không kịp thì sang hôm sau, chặn trùng chuyến sắp tạo", async () => {
+    const { as, org, route, layout, vehicle, driver } = await setup();
+    const back = await prisma.route.create({ data: { orgId: org.id, name: "C – A", durationMinutes: 300, stops: { create: [{ name: "Bến C", offsetMinutes: 0, position: 0 }, { name: "Bến A", offsetMinutes: 300, position: 1 }] } } });
+    const [d1, d2, d3] = [1, 2, 3].map((n) => addDays(vnDate(), n));
+    const q = { routeId: route.id, departTime: "14:00", from: d1, to: d3, vehicleId: vehicle.id, crew: [driver.id] };
+    // 14:00 → tới C 19:00; quay đầu 20:00 kịp trong ngày, về A 01:00 hôm sau, hôm sau 14:00 chạy tiếp được
+    let p = (await as.post("/api/admin/trips/plan").send({ ...q, back: { routeId: back.id, departTime: "20:00" } })).body;
+    expect(p).toEqual([d1, d2, d3].map((date) => ({ date, ok: true, back: { date, departTime: "20:00" } })));
+    // quay đầu 19:10: chưa đủ 30 phút nên sang 19:10 hôm sau, chồng lên chuyến 14:00 hôm sau của cùng xe
+    p = (await as.post("/api/admin/trips/plan").send({ ...q, back: { routeId: back.id, departTime: "19:10" } })).body;
+    expect(p[0]).toMatchObject({ ok: true, back: { date: d2, departTime: "19:10" } });
+    expect(p[1]).toMatchObject({ ok: false, reason: expect.stringMatching(/^Trùng chuyến sắp tạo 19:10/) });
+    // bỏ tick ngày đầu thì ngày sau tạo được
+    p = (await as.post("/api/admin/trips/plan").send({ ...q, back: { routeId: back.id, departTime: "19:10" }, skip: [d1] })).body;
+    expect(p[1].ok).toBe(true);
+
+    const r = await as.post("/api/admin/trips/bulk").send({
+      routeId: route.id, departTime: "14:00", dates: [d1, d3], layoutId: layout.id, price: 300_000, vehicleId: vehicle.id,
+      crew: [{ userId: driver.id, role: "DRIVER" }], back: { routeId: back.id, departTime: "20:00", price: 280_000 },
+    });
+    expect(r.status).toBe(201);
+    expect(r.body).toEqual({ created: 4 });
+    const backTrip = (await as.get(`/api/admin/trips?date=${d3}`)).body.trips.find((t: { route: { name: string } }) => t.route.name === "C – A");
+    expect(backTrip).toMatchObject({ departTime: "20:00", price: 280_000, vehicle: { id: vehicle.id }, crew: [expect.objectContaining({ userId: driver.id })] });
+    // tạo lại: chiều về đã có thì chặn
+    p = (await as.post("/api/admin/trips/plan").send({ ...q, vehicleId: null, crew: [], back: { routeId: back.id, departTime: "20:00" } })).body;
+    expect(p[1].ok).toBe(true);
+    expect(p[0].reason).toMatch(/Đã có chuyến 14:00/);
   });
   it("không cho xe chạy khi chưa có tài xế; hủy chuyến còn vé thì chặn", async () => {
     const { as, route, layout } = await setup();
@@ -183,9 +308,14 @@ describe("đặt vé online", () => {
     expect(h.body.payment.qr).toMatch(/^000201/);
     expect((await request(app).get(`/api/tickets/${h.body.code}?phone=0912000008`)).status).toBe(404);
     expect((await request(app).get(`/api/tickets/${h.body.code}?phone=0912000007`)).body.status).toBe("HOLD");
+    // danh sách giữ chỗ chờ xác nhận (app điện thoại văn phòng): chỉ vé HOLD còn hạn, tài xế không xem được
+    const holds = await as.get("/api/admin/holds");
+    expect(holds.body).toEqual([expect.objectContaining({ code: h.body.code, status: "HOLD", name: "Khách Online" })]);
+    expect((await (await login((await makeUser(org.id, "DRIVER")).phone)).get("/api/admin/holds")).status).toBe(403);
 
     await prisma.booking.updateMany({ where: { code: h.body.code }, data: { holdUntil: new Date(Date.now() - 1000) } });
     expect((await request(app).get(`/api/tickets/${h.body.code}?phone=0912000007`)).body.status).toBe("CANCELLED");
+    expect((await as.get("/api/admin/holds")).body).toEqual([]);
     expect((await as.post("/api/admin/bookings").send({ tripId: t.id, seats: ["02"], name: "khách quầy", phone: "0912000009" })).status).toBe(201);
   });
   it("không đặt online quá 6 ghế; chuyến sắp chạy (dưới 30 phút) không bán online", async () => {
@@ -213,7 +343,12 @@ describe("app tài xế và lãi lỗ", () => {
     expect(m.passengers.map((p: { seat: string; toCollect: number }) => [p.seat, p.toCollect])).toEqual([["01", 250_000], ["02", 250_000], ["03", 0]]);
     expect((await d.post(`/api/driver/trips/${t.id}/tickets/${m.passengers[0].ticketId}/board`).send({ boarded: true })).status).toBe(200);
     expect((await d.post(`/api/driver/trips/${t.id}/bookings/${b.id}/collect`)).status).toBe(200);
+    // tài xế thấy ai đã trả, trả cách nào, ai thu; vé nhiều ghế ghi ghế đi chung
+    const paid = (await d.get(`/api/driver/trips/${t.id}`)).body.passengers;
+    expect(paid.map((p: { seat: string; status: string; payMethod: string | null; collectedBy: string | null; sameBooking: string[] }) => [p.seat, p.status, p.payMethod, p.collectedBy, p.sameBooking]))
+      .toEqual([["01", "PAID", "CASH", driver.name, ["02"]], ["02", "PAID", "CASH", driver.name, ["01"]], ["03", "PAID", "TRANSFER", expect.any(String), []]]);
     expect((await d.post(`/api/driver/trips/${t.id}/expenses`).send({ category: "FUEL", amount: 1_500_000, note: "đổ dầu" })).status).toBe(201);
+    await departSoon(t.id);
     expect((await d.post(`/api/driver/trips/${t.id}/status`).send({ status: "DEPARTED" })).status).toBe(200);
     expect((await d.post(`/api/driver/trips/${t.id}/status`).send({ status: "ARRIVED" })).status).toBe(200);
 
@@ -223,6 +358,101 @@ describe("app tài xế và lãi lỗ", () => {
     expect(r.totals).toMatchObject({ revenue: 750_000, expenses: 1_900_000, profit: -1_150_000, trips: 1, seats: 3 });
     expect(r.byCategory.map((c: { key: string }) => c.key)).toEqual(["FUEL", "CREW"]);
     expect(r.collectors).toEqual(expect.arrayContaining([expect.objectContaining({ name: driver.name, method: "CASH", amount: 500_000 })]));
+  });
+  it("hỗ trợ trên xe: khách vẫy dọc đường, khách không đi, đổi ghế, báo sự cố; văn phòng thấy cảnh báo", async () => {
+    const { as, org, driver } = await setup();
+    const t = await tripTomorrow(as);
+    const [a, bStop, c] = t.route.stops;
+    await as.post("/api/admin/bookings").send({ tripId: t.id, seats: ["01"], name: "khách một", phone: "0912000021" });
+    await as.post("/api/admin/bookings").send({ tripId: t.id, seats: ["02"], name: "khách hai", phone: "0912000022" });
+    const d = await login(driver.phone);
+    const other = await login((await makeUser(org.id, "DRIVER")).phone);
+    let m = (await d.get(`/api/driver/trips/${t.id}`)).body;
+    expect(m.trip).toMatchObject({ price: 250_000, stops: [{ name: "Bến A", time: "08:00" }, { name: "Điểm B", time: "10:00" }, { name: "Bến C", time: "13:00" }] });
+    expect(m.seats.filter((s: { free: boolean }) => !s.free).map((s: { code: string }) => s.code)).toEqual(["01", "02"]);
+    const [p1, p2] = m.passengers;
+
+    // khách 01 không có mặt: văn phòng thấy cảnh báo; lên xe sau thì bỏ đánh dấu
+    expect((await other.post(`/api/driver/trips/${t.id}/tickets/${p1.ticketId}/noshow`).send({ noShow: true })).status).toBe(404);
+    expect((await d.post(`/api/driver/trips/${t.id}/tickets/${p1.ticketId}/noshow`).send({ noShow: true })).status).toBe(200);
+    const warn = async () => (await as.get(`/api/admin/trips/${t.id}`)).body.warnings as string[];
+    expect(await warn()).toContain("Khách không có mặt ở điểm đón: ghế 01");
+    await d.post(`/api/driver/trips/${t.id}/tickets/${p1.ticketId}/board`).send({ boarded: true });
+    expect((await warn()).some((w) => w.includes("không có mặt"))).toBe(false);
+
+    // đổi ghế: ghế có người thì chặn, ghế trống thì được
+    expect((await d.post(`/api/driver/trips/${t.id}/tickets/${p2.ticketId}/seat`).send({ seat: "01" })).status).toBe(409);
+    expect((await d.post(`/api/driver/trips/${t.id}/tickets/${p2.ticketId}/seat`).send({ seat: "99" })).status).toBe(400);
+    expect((await d.post(`/api/driver/trips/${t.id}/tickets/${p2.ticketId}/seat`).send({ seat: "05" })).status).toBe(200);
+
+    // xe đã xuất bến: quầy không bán nữa, tài xế vẫn bán cho khách vẫy dọc đường (không cần tên, SĐT), thu tiền mặt ngay
+    await departSoon(t.id);
+    expect((await d.post(`/api/driver/trips/${t.id}/status`).send({ status: "DEPARTED" })).status).toBe(200);
+    expect((await as.post("/api/admin/bookings").send({ tripId: t.id, seats: ["03"], name: "khách quầy", phone: "0912000023" })).status).toBe(400);
+    expect((await d.post(`/api/driver/trips/${t.id}/walkup`).send({ seats: ["05"] })).status).toBe(409);
+    const w = await d.post(`/api/driver/trips/${t.id}/walkup`).send({ seats: ["03", "04"], pickupStopId: bStop.id, dropoffStopId: c.id, price: 150_000 });
+    expect(w.status).toBe(201);
+    expect(w.body.total).toBe(300_000);
+    const wb = (await as.get(`/api/admin/bookings/${w.body.id}`)).body;
+    expect(wb).toMatchObject({ name: "Khách Dọc Đường", phone: "", channel: "ONBOARD", status: "PAID", payMethod: "CASH", collectedBy: driver.name });
+    expect(wb.seats.every((s: { boarded: boolean }) => s.boarded)).toBe(true);
+    expect((await d.post(`/api/driver/trips/${t.id}/walkup`).send({ seats: ["06"], pickupStopId: c.id, dropoffStopId: a.id })).status).toBe(400);
+
+    // sự cố: văn phòng thấy tới khi tài xế báo đã xong
+    expect((await d.post(`/api/driver/trips/${t.id}/incidents`).send({ kind: "OTHER" })).status).toBe(400);
+    const inc = await d.post(`/api/driver/trips/${t.id}/incidents`).send({ kind: "BREAKDOWN", note: "nổ lốp ở km 40" });
+    expect(inc.status).toBe(201);
+    expect((await warn()).find((x) => x.startsWith("Sự cố"))).toMatch(/^Sự cố: Hỏng xe, nổ lốp ở km 40 \(.+ báo lúc \d\d:\d\d\)$/);
+    expect((await d.post(`/api/driver/trips/${t.id}/incidents/${inc.body.id}/resolve`)).status).toBe(200);
+    expect((await warn()).some((x) => x.startsWith("Sự cố"))).toBe(false);
+    m = (await d.get(`/api/driver/trips/${t.id}`)).body;
+    expect(m.incidents).toEqual([expect.objectContaining({ kind: "BREAKDOWN", resolved: true })]);
+  });
+});
+
+describe("trạng thái xe theo nút tài xế bấm", () => {
+  it("chỉ bắt đầu chuyến gần giờ chạy, xe chưa về thì chưa quay đầu được; tổng quan biết xe đang chạy, đang ở bến nào, chuyến kế xuất phát sai bến", async () => {
+    const { as, org, driver, vehicle, layout, route } = await setup();
+    const t = await tripTomorrow(as);
+    const d = await login(driver.phone);
+    // chuyến ngày mai: bấm nhầm thì chặn
+    expect((await d.post(`/api/driver/trips/${t.id}/status`).send({ status: "BOARDING" })).body.error).toMatch(/Chưa tới giờ/);
+    const fleet = async () => (await as.get("/api/admin/dashboard")).body;
+    let dash = await fleet();
+    expect(dash.fleet).toEqual([expect.objectContaining({ plate: "51B-111.11", state: "PARKED", at: null, next: expect.objectContaining({ id: t.id, from: "Bến A" }) })]);
+
+    await departSoon(t.id);
+    expect((await d.post(`/api/driver/trips/${t.id}/status`).send({ status: "BOARDING" })).status).toBe(200);
+    expect((await fleet()).fleet[0]).toMatchObject({ state: "BOARDING", at: "Bến A" });
+    await d.post(`/api/driver/trips/${t.id}/status`).send({ status: "DEPARTED" });
+    dash = await fleet();
+    expect(dash.running).toBe(1);
+    expect(dash.fleet[0]).toMatchObject({ state: "RUNNING", lateMinutes: 0, trip: { id: t.id, to: "Bến C" } });
+
+    // chiều về C → A, cùng xe: xe chưa báo tới thì không cho chạy chuyến quay đầu
+    const back = await prisma.route.create({ data: { orgId: org.id, name: "C – A", durationMinutes: 300, stops: { create: [{ name: "Bến C", offsetMinutes: 0, position: 0 }, { name: "Bến A", offsetMinutes: 300, position: 1 }] } } });
+    const ret = (await as.post("/api/admin/trips").send({ routeId: back.id, date: tomorrow(), departTime: "20:00", layoutId: layout.id, price: 250_000, vehicleId: vehicle.id })).body;
+    await as.patch(`/api/admin/trips/${ret.id}`).send({ crew: [{ userId: driver.id, role: "DRIVER" }] });
+    await departSoon(ret.id, 60);
+    expect((await as.post(`/api/admin/trips/${ret.id}/status`).send({ status: "BOARDING" })).body.error).toMatch(/Xe 51B-111.11 còn ở chuyến .+ chưa báo tới bến/);
+
+    // quá giờ tới dự kiến mà chưa báo: tổng quan nhắc
+    await prisma.trip.update({ where: { id: t.id }, data: { arriveAt: new Date(Date.now() - 45 * 60_000) } });
+    expect((await fleet()).fleet[0].lateMinutes).toBeGreaterThanOrEqual(45);
+
+    // chuyến theo lịch khác của xe (tự sinh khi kiểm tra trùng giờ) không chạy: hủy cho gọn
+    await prisma.trip.updateMany({ where: { id: { notIn: [t.id, ret.id] } }, data: { status: "CANCELLED" } });
+    // báo tới: xe ở Bến C, chuyến kế là chiều về từ Bến C nên không cảnh báo; quay đầu chạy được
+    await d.post(`/api/driver/trips/${t.id}/status`).send({ status: "ARRIVED" });
+    dash = await fleet();
+    expect(dash).toMatchObject({ running: 0, done: 1 });
+    expect(dash.fleet[0]).toMatchObject({ state: "PARKED", at: "Bến C", wrongPlace: false, next: expect.objectContaining({ id: ret.id, from: "Bến C" }) });
+    expect((await as.post(`/api/admin/trips/${ret.id}/status`).send({ status: "BOARDING" })).status).toBe(200);
+    await as.post(`/api/admin/trips/${ret.id}/status`).send({ status: "SCHEDULED" });
+
+    // chuyến kế lại xuất phát từ Bến A trong khi xe đang ở Bến C: cảnh báo
+    await prisma.trip.update({ where: { id: ret.id }, data: { routeId: route.id } });
+    expect((await fleet()).fleet[0]).toMatchObject({ at: "Bến C", wrongPlace: true });
   });
 });
 
@@ -287,5 +517,71 @@ describe("cộng tác viên", () => {
     expect((await c.get("/api/partner/me")).status).toBe(401);
     // tài khoản CTV không hiện ở trang nhân viên
     expect((await as.get("/api/admin/staff")).body.map((u: { phone: string }) => u.phone)).not.toContain("0977000222");
+  });
+});
+
+describe("hàng gửi theo xe", () => {
+  it("văn phòng nhận hàng, tài xế báo lên xe, giao thu cước; nhận dọc đường; hủy, chuyển chuyến; lãi lỗ cộng cước", async () => {
+    const { as, driver, route } = await setup();
+    const t = await tripTomorrow(as);
+    const [a, , c] = route.stops;
+    const base = { tripId: t.id, senderName: "người gửi", senderPhone: "0912000101", receiverName: "người nhận", receiverPhone: "0912000102", fromStopId: a.id, toStopId: c.id };
+    // người gửi trả: phải chọn cách thu
+    expect((await as.post("/api/admin/parcels").send({ ...base, description: "thùng xoài", fee: 60_000, payer: "SENDER" })).status).toBe(400);
+    expect((await as.post("/api/admin/parcels").send({ ...base, description: "thùng xoài", fromStopId: c.id, toStopId: a.id, fee: 60_000, payer: "SENDER", pay: "CASH" })).status).toBe(400);
+    const sent = (await as.post("/api/admin/parcels").send({ ...base, description: "thùng xoài", pieces: 2, fee: 60_000, payer: "SENDER", pay: "CASH" })).body;
+    expect(sent).toMatchObject({ code: expect.stringMatching(/^H/), status: "WAITING", paid: true, toCollect: 0, receiver: { name: "Người Nhận" } });
+    const cod = (await as.post("/api/admin/parcels").send({ ...base, description: "bao gạo", fee: 50_000, payer: "RECEIVER" })).body;
+    expect(cod).toMatchObject({ paid: false, toCollect: 50_000 });
+    const gone = (await as.post("/api/admin/parcels").send({ ...base, description: "giỏ trái cây", fee: 40_000, payer: "SENDER", pay: "TRANSFER" })).body;
+
+    // chuyển chuyến chỉ cùng tuyến; hủy đơn đã thu thì hoàn
+    expect((await as.post(`/api/admin/parcels/${gone.id}/cancel`)).body).toMatchObject({ status: "CANCELLED", refunded: 40_000 });
+    expect((await as.get(`/api/admin/parcels/search?q=0912000102`)).body).toHaveLength(3);
+
+    // tài xế: hàng chưa lên xe không giao được; bấm tất cả lên xe
+    const d = await login(driver.phone);
+    expect((await d.get("/api/driver/trips")).body[0]).toMatchObject({ parcels: 2 });
+    expect((await d.post(`/api/driver/trips/${t.id}/parcels/${cod.id}/deliver`)).status).toBe(400);
+    expect((await d.post(`/api/driver/trips/${t.id}/parcels/load-all`)).body).toEqual({ loaded: 2 });
+    // nhận dọc đường chỉ khi xe đang đón khách hoặc đang chạy
+    const walk = { description: "hồ sơ", senderName: "khách đường", senderPhone: "0912000103", receiverName: "người nhận 2", receiverPhone: "0912000104", fee: 30_000, payer: "SENDER" };
+    expect((await d.post(`/api/driver/trips/${t.id}/parcels`).send(walk)).status).toBe(400);
+    await departSoon(t.id);
+    expect((await d.post(`/api/driver/trips/${t.id}/status`).send({ status: "DEPARTED" })).status).toBe(200);
+    expect((await d.post(`/api/driver/trips/${t.id}/parcels`).send(walk)).body).toMatchObject({ status: "LOADED", paid: true, payMethod: "CASH" });
+    const m = (await d.get(`/api/driver/trips/${t.id}`)).body;
+    expect(m.parcels).toHaveLength(3);
+    expect((await d.post(`/api/driver/trips/${t.id}/parcels/${cod.id}/deliver`)).body).toMatchObject({ status: "DELIVERED", paid: true, collectedBy: driver.name });
+    // còn hàng chưa giao thì không hủy chuyến được
+    expect((await as.post(`/api/admin/trips/${t.id}/status`).send({ status: "CANCELLED" })).status).toBe(400);
+
+    // doanh thu chuyến: 60k + 50k + 30k cước (đơn hủy đã hoàn); tài xế giữ 80k tiền mặt cước
+    const r = (await as.get(`/api/admin/report?from=${vnDate()}&to=${tomorrow()}`)).body;
+    expect(r.totals.revenue).toBe(140_000);
+    expect(r.collectors).toEqual(expect.arrayContaining([expect.objectContaining({ name: driver.name, method: "CASH", amount: 80_000, parcels: 2 })]));
+  });
+
+  it("chuyển hàng chưa lên xe sang chuyến khác cùng tuyến", async () => {
+    const { as, route, layout } = await setup();
+    const t = await tripTomorrow(as);
+    const p = (await as.post("/api/admin/parcels").send({ tripId: t.id, description: "thùng", senderName: "người gửi", senderPhone: "0912000201", receiverName: "người nhận", receiverPhone: "0912000202", fee: 0, payer: "RECEIVER" })).body;
+    const other = await prisma.route.create({ data: { orgId: route.orgId, name: "X – Y", durationMinutes: 60, stops: { create: [{ name: "X", offsetMinutes: 0, position: 0 }, { name: "Y", offsetMinutes: 60, position: 1 }] } } });
+    const wrong = await as.post("/api/admin/trips").send({ routeId: other.id, date: tomorrow(), departTime: "15:00", layoutId: layout.id, price: 100_000 });
+    const same = await as.post("/api/admin/trips").send({ routeId: route.id, date: tomorrow(), departTime: "15:00", layoutId: layout.id, price: 100_000 });
+    expect((await as.post(`/api/admin/parcels/${p.id}/move`).send({ tripId: wrong.body.id })).status).toBe(400);
+    expect((await as.post(`/api/admin/parcels/${p.id}/move`).send({ tripId: same.body.id })).body.trip.id).toBe(same.body.id);
+  });
+});
+
+describe("lên xe cả nhóm", () => {
+  it("tài xế bấm một lần cho cả điểm đón: bỏ qua vé giữ chỗ và vé chuyến khác", async () => {
+    const { as, driver } = await setup();
+    const t = await tripTomorrow(as);
+    await as.post("/api/admin/bookings").send({ tripId: t.id, seats: ["01", "02", "03"], name: "khách", phone: "0912000301" });
+    const d = await login(driver.phone);
+    const ids = (await d.get(`/api/driver/trips/${t.id}`)).body.passengers.map((p: { ticketId: number }) => p.ticketId);
+    expect((await d.post(`/api/driver/trips/${t.id}/board-all`).send({ ticketIds: [...ids, 999_999] })).body).toEqual({ boarded: 3 });
+    expect((await d.get(`/api/driver/trips/${t.id}`)).body.passengers.every((p: { boarded: boolean }) => p.boarded)).toBe(true);
   });
 });

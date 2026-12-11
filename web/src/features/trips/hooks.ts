@@ -3,8 +3,9 @@ import { api } from "../../lib/api";
 import { useToast } from "../../components/ui";
 import type { Booking, SeatMapData, Trip, TripStatus } from "./types";
 
+/** Chuyến trong ngày. Tài xế đổi trạng thái, báo sự cố trên máy khác: tải lại mỗi 10 giây để văn phòng thấy gần như ngay. */
 export function useBoard(date: string) {
-  return useQuery({ queryKey: ["trips", date], queryFn: () => api.get<{ date: string; trips: Trip[] }>(`/admin/trips?date=${date}`), enabled: !!date, refetchInterval: 30_000 });
+  return useQuery({ queryKey: ["trips", date], queryFn: () => api.get<{ date: string; trips: Trip[] }>(`/admin/trips?date=${date}`), enabled: !!date, refetchInterval: 10_000 });
 }
 export function useSeatMap(tripId: number | null) {
   return useQuery({ queryKey: ["seats", tripId], queryFn: () => api.get<SeatMapData>(`/admin/trips/${tripId}/seats`), enabled: !!tripId, refetchInterval: 15_000 });
@@ -23,7 +24,7 @@ export function useTicketAction<B>(fn: (b: B) => Promise<unknown>, ok?: string) 
   return useMutation({
     mutationFn: fn,
     onSuccess: () => {
-      for (const k of ["trips", "seats", "tripBookings", "booking", "dashboard", "searchBookings"]) qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ["trips", "seats", "tripBookings", "booking", "dashboard", "searchBookings", "holds", "availability", "busy"]) qc.invalidateQueries({ queryKey: [k] });
       if (ok) toast(ok);
     },
     onError: (e: Error) => toast(e.message, "error"),

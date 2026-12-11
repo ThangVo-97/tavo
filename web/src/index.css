@@ -47,6 +47,8 @@
   /* chuyển động: vào nhanh, dừng êm */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* đường cong của sheet / menu trên iOS: lao nhanh rồi dừng rất êm */
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
   --animate-fade-in: fade-in 0.25s ease-out backwards;
   --animate-fade-up: fade-up 0.45s var(--ease-out-soft) backwards;
   --animate-scale-in: scale-in 0.28s var(--ease-out-soft) backwards;
@@ -59,6 +61,9 @@
   --animate-road: road 1.2s linear infinite;
   --animate-float: float 5s ease-in-out infinite;
   --animate-pulse-ring: pulse-ring 1.8s ease-out infinite;
+  --animate-seat-flip: seat-flip 0.7s var(--ease-out-soft) backwards;
+  --animate-check-in: check-in 0.45s var(--ease-spring) backwards;
+  --animate-menu-item: menu-item 0.5s var(--ease-ios) backwards;
 
   @keyframes fade-in { from { opacity: 0; } }
   @keyframes fade-up { from { opacity: 0; transform: translateY(10px); } }
@@ -71,6 +76,16 @@
   @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
   @keyframes road { to { background-position: -48px 0; } }
   @keyframes float { 50% { transform: translateY(-6px); } }
+  /* ghế vừa bán: lật như tấm thẻ rồi đứng lại */
+  @keyframes seat-flip {
+    0% { transform: perspective(500px) rotateY(0) scale(1); }
+    45% { transform: perspective(500px) rotateY(90deg) scale(0.92); }
+    75% { transform: perspective(500px) rotateY(-10deg) scale(1.04); }
+    100% { transform: perspective(500px) rotateY(0) scale(1); }
+  }
+  @keyframes check-in { from { opacity: 0; transform: scale(0) rotate(-60deg); } }
+  /* mục menu điện thoại trượt vào lần lượt khi mở */
+  @keyframes menu-item { from { opacity: 0; transform: translateX(-24px); } }
   @keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgb(237 118 77 / 0.65); } 100% { box-shadow: 0 0 0 8px rgb(237 118 77 / 0); } }
 }
 
@@ -82,13 +97,21 @@
 
 /* nút cơ bản: dùng như class "btn", các nút màu @apply btn */
 @utility btn {
-  @apply inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition duration-200 ease-out select-none active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
+  @apply pressable inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold select-none disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
+}
+
+/* bấm như trên iPhone: nhấn là lún ngay, nhả ra thì bật lại có độ nảy */
+@utility pressable {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform, translate, scale;
+  transition-duration: 200ms, 200ms, 200ms, 200ms, 200ms, 450ms, 450ms, 450ms;
+  transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out, var(--ease-spring), var(--ease-spring), var(--ease-spring);
+  &:active:not(:disabled) { scale: 0.96; transition-duration: 200ms, 200ms, 200ms, 200ms, 200ms, 80ms, 80ms, 80ms; transition-timing-function: ease-out; }
 }
 
 @layer components {
   .card { @apply rounded-2xl border border-slate-200/80 bg-white shadow-card; }
   /* card bấm được: nhấc nhẹ khi rê chuột */
-  .card-hover { @apply transition duration-200 ease-out hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-lift; }
+  .card-hover { @apply pressable hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-lift; }
   .input { @apply block min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm shadow-xs outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-100 disabled:bg-slate-100; }
   .label { @apply mb-1 block text-sm font-medium text-slate-700; }
   /* ô nhập ghép (nút chọn + ô gõ trong cùng một khung): khung mang viền và vòng sáng của .input */
@@ -140,12 +163,57 @@
 .stagger > :nth-child(8) { animation-delay: 280ms; }
 .stagger > :nth-child(n + 9) { animation-delay: 320ms; }
 
+/* chuyển trang (View Transitions): trang cũ lùi nhẹ và mờ đi, trang mới trồi lên; menu bên đứng yên, khối nền mục đang chọn trượt theo */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(page) { animation: vt-page-out 0.22s var(--ease-out-soft) both; }
+::view-transition-new(page) { animation: vt-page-in 0.42s var(--ease-ios) 0.06s both; }
+@keyframes vt-page-out { to { opacity: 0; transform: scale(0.985); } }
+@keyframes vt-page-in { from { opacity: 0; transform: translateY(14px) scale(0.995); } }
+.page-vt { view-transition-name: page; }
+
+/* menu điện thoại kiểu iOS: trang, menu, lớp tối cùng chạy theo biến --menu; đang vuốt thì bám ngón tay, không trễ */
+.menu-anim { transition: transform 0.55s var(--ease-ios), opacity 0.55s var(--ease-ios), border-radius 0.55s var(--ease-ios); }
+[data-dragging] .menu-anim { transition: none; }
+
+/* bong bóng sáng cho thanh tab app điện thoại (nền trắng) */
+.bubble-light {
+  background: radial-gradient(120% 100% at 30% 0%, rgb(255 255 255), var(--color-brand-50) 70%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255), inset 0 0 0 1px rgb(226 87 43 / 0.12), 0 4px 14px -6px rgb(226 87 43 / 0.45);
+}
+/* bong bóng kính đánh dấu mục menu đang chọn, ánh sáng loang như giọt nước */
+.bubble-dark {
+  background: radial-gradient(120% 100% at 25% 0%, rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.08) 65%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 6px 18px -8px rgb(0 0 0 / 0.6);
+}
+
+
 /* người dùng tắt chuyển động trong hệ điều hành: tắt hết */
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/*
+ * Máy tính bảng (iPad, bấm bằng ngón tay): màn lớn, cầm xa hơn điện thoại nên chữ dữ liệu trông nhỏ.
+ * Trang quản lý, bán vé: chỉ tăng cỡ chữ nhỏ / vừa (khung, thẻ, khoảng cách giữ nguyên nên bố cục không vỡ).
+ * App tài xế (class big-touch): phóng to cả app, kể cả khi mở thử trên máy tính.
+ */
+@media (min-width: 768px) and (pointer: coarse) {
+  html:not(.big-touch) {
+    --text-xs: 0.84375rem;
+    --text-xs--line-height: 1.35;
+    --text-sm: 0.96875rem;
+    --text-sm--line-height: 1.45;
+    --text-base: 1.0625rem;
+    --text-base--line-height: 1.5;
+    --text-lg: 1.1875rem;
+  }
+}
+@media (min-width: 768px) {
+  html.big-touch { font-size: 18px; }
 }
