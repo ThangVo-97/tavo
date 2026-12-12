@@ -16,7 +16,7 @@ app.unref();
 export { prisma };
 
 export async function resetDb() {
-  const tables = ["AuditLog", "Expense", "Ticket", "Booking", "TripCrew", "Trip", "Schedule", "RouteStop", "Route", "Vehicle", "SeatLayout", "User", "Organization"];
+  const tables = ["AuditLog", "Notification", "PushSubscription", "Parcel", "Expense", "Ticket", "Booking", "TripCrew", "Trip", "Schedule", "RouteStop", "Route", "Vehicle", "SeatLayout", "User", "Organization"];
   await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`);
 }
 

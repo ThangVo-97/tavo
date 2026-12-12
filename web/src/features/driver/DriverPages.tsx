@@ -11,6 +11,8 @@ import { PhoneInput } from "../../components/PhoneInput";
 import { STATUS_LABEL, STATUS_TONE, type Channel, type TripStatus } from "../trips/types";
 import { ParcelForm, type ParcelBody } from "../parcels/ParcelForm";
 import type { Parcel } from "../parcels/types";
+import { Bell } from "../notifications/Bell";
+import { useOpenFromPush } from "../notifications/hooks";
 
 type MyTrip = { id: number; date: string; departTime: string; arriveTime: string; route: string; status: TripStatus; plate: string | null; myRole: "DRIVER" | "ASSISTANT"; crew: { name: string; phone: string; role: string }[]; passengers: number; boarded: number; parcels: number };
 type Passenger = {
@@ -42,10 +44,13 @@ function useBigTouch() {
   }, []);
 }
 
+const sameLink = (l: string) => l;
+
 function DriverFrame({ title, back, children }: { title: string; back?: boolean; children: React.ReactNode }) {
   const me = useMe().data;
   const logout = useLogout();
   useBigTouch();
+  useOpenFromPush(sameLink);
   if (!me) return null; // vừa đăng xuất
   return (
     <div className="min-h-dvh pb-8">
@@ -56,6 +61,7 @@ function DriverFrame({ title, back, children }: { title: string; back?: boolean;
           <div className="truncate font-semibold">{title}</div>
           <div className="truncate text-xs on-dark-faint">{me.name} · {me.roleLabel}</div>
         </div>
+        <Bell />
         {!back && <button type="button" className="rounded-lg p-2 hover:bg-white/10" onClick={() => logout.mutate()} aria-label="Đăng xuất"><Icon name="logout" /></button>}
         </div>
       </header>

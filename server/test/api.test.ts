@@ -538,6 +538,8 @@ describe("hàng gửi theo xe", () => {
     // chuyển chuyến chỉ cùng tuyến; hủy đơn đã thu thì hoàn
     expect((await as.post(`/api/admin/parcels/${gone.id}/cancel`)).body).toMatchObject({ status: "CANCELLED", refunded: 40_000 });
     expect((await as.get(`/api/admin/parcels/search?q=0912000102`)).body).toHaveLength(3);
+    // mấy số cuối của mã đơn
+    expect((await as.get(`/api/admin/parcels/search?q=${cod.code.slice(-3)}`)).body.map((x: { id: number }) => x.id)).toContain(cod.id);
 
     // tài xế: hàng chưa lên xe không giao được; bấm tất cả lên xe
     const d = await login(driver.phone);
@@ -583,5 +585,74 @@ describe("lên xe cả nhóm", () => {
     const ids = (await d.get(`/api/driver/trips/${t.id}`)).body.passengers.map((p: { ticketId: number }) => p.ticketId);
     expect((await d.post(`/api/driver/trips/${t.id}/board-all`).send({ ticketIds: [...ids, 999_999] })).body).toEqual({ boarded: 3 });
     expect((await d.get(`/api/driver/trips/${t.id}`)).body.passengers.every((p: { boarded: boolean }) => p.boarded)).toBe(true);
+  });
+});
+
+describe("thông báo", () => {
+  const inbox = async (a: request.Agent) => (await a.get("/api/notifications")).body as { unread: number; items: { id: number; kind: string; title: string; body: string; link: string | null; read: boolean }[] };
+
+  it("khách giữ chỗ, xếp tài xế, báo sự cố: báo đúng người, không báo người tự làm; đánh dấu đã đọc", async () => {
+    const { org, owner, driver, as } = await setup();
+    const agentUser = await makeUser(org.id, "AGENT");
+    const office = await login(agentUser.phone);
+    const t = await tripTomorrow(as);
+
+    await request(app).post(`/api/public/${org.publicSlug}/bookings`).send({ tripId: t.id, seats: ["02"], name: "khách online", salutation: "CHI", phone: "0912000007" });
+    for (const a of [as, office]) {
+      expect((await inbox(a)).items[0]).toMatchObject({ kind: "hold", read: false, link: `/tickets?date=${tomorrow()}&trip=${t.id}`, body: expect.stringContaining("Chị Khách Online giữ 1 ghế (02)") });
+    }
+    expect((await inbox(await login(driver.phone))).items).toHaveLength(0);
+
+    // đổi tổ lái: người mới được báo, người cũ được báo bỏ ra, chủ xe tự làm thì không
+    const d2 = await makeUser(org.id, "DRIVER");
+    await as.patch(`/api/admin/trips/${t.id}`).send({ crew: [{ userId: d2.id, role: "DRIVER" }] });
+    expect((await inbox(await login(d2.phone))).items).toEqual([expect.objectContaining({ kind: "crewAdded", link: `/driver/trips/${t.id}` })]);
+    const d = await login(driver.phone);
+    expect((await inbox(d)).items).toEqual([expect.objectContaining({ kind: "crewRemoved" })]);
+    expect((await inbox(as)).items.map((n) => n.kind)).toEqual(["hold"]);
+    // đổi giờ: người còn trong tổ lái được báo
+    await as.patch(`/api/admin/trips/${t.id}`).send({ departTime: "09:15" });
+    expect((await inbox(await login(d2.phone))).items[0]).toMatchObject({ kind: "tripChanged", body: expect.stringContaining("giờ chạy 09:15 (trước 08:00)") });
+
+    // sự cố: người điều xe (chủ xe) nhận, văn phòng không có quyền điều xe thì không
+    const d2a = await login(d2.phone);
+    await d2a.post(`/api/driver/trips/${t.id}/incidents`).send({ kind: "BREAKDOWN", note: "nổ lốp" });
+    expect((await inbox(as)).items[0]).toMatchObject({ kind: "incident", title: "Sự cố: Hỏng xe", body: expect.stringContaining("nổ lốp") });
+    expect((await inbox(office)).items.map((n) => n.kind)).toEqual(["hold"]);
+
+    // đã đọc
+    const mine = await inbox(as);
+    expect(mine.unread).toBe(2);
+    await as.post("/api/notifications/read").send({ ids: [mine.items[0].id] });
+    expect((await inbox(as)).unread).toBe(1);
+    await as.post("/api/notifications/read").send({});
+    expect((await inbox(as)).unread).toBe(0);
+    // chỉ đọc được của mình
+    expect((await inbox(office)).unread).toBe(1);
+    void owner;
+  });
+
+  it("nhắc giấy tờ xe, bằng lái sắp hết hạn: mỗi mốc một lần; đăng ký thông báo đẩy theo máy", async () => {
+    const { org, driver, vehicle, as } = await setup();
+    const { remindExpiring } = await import("../src/services/notify.service.js");
+    await prisma.vehicle.update({ where: { id: vehicle.id }, data: { registrationExpiry: new Date(`${addDays(vnDate(), 5)}T00:00:00Z`) } });
+    await prisma.user.update({ where: { id: driver.id }, data: { licenseExpiry: new Date(`${addDays(vnDate(), -2)}T00:00:00Z`) } });
+    expect(await remindExpiring(org.id)).toBe(3);
+    expect(await remindExpiring(org.id)).toBe(0);
+    const titles = (await inbox(as)).items.map((n) => n.title);
+    expect(titles).toEqual(expect.arrayContaining([`Đăng kiểm xe ${vehicle.plate} còn 5 ngày`, `Bằng lái của ${driver.name} đã hết hạn 2 ngày`]));
+    const d = await login(driver.phone);
+    expect((await inbox(d)).items).toEqual([expect.objectContaining({ title: "Bằng lái của bạn đã hết hạn 2 ngày" })]);
+
+    // máy chủ test chưa có khóa VAPID: chỉ có chuông
+    expect((await as.get("/api/notifications/push-key")).body).toEqual({ key: null });
+    const sub = { endpoint: "https://push.example.com/abc", keys: { p256dh: "k", auth: "a" } };
+    expect((await as.post("/api/notifications/push").send(sub)).status).toBe(200);
+    // cùng máy, đổi tài khoản: máy chuyển sang người mới
+    await d.post("/api/notifications/push").send(sub);
+    expect(await prisma.pushSubscription.findMany()).toEqual([expect.objectContaining({ userId: driver.id })]);
+    await d.post("/api/notifications/push/remove").send({ endpoint: sub.endpoint });
+    expect(await prisma.pushSubscription.count()).toBe(0);
+    expect((await request(app).get("/api/notifications")).status).toBe(401);
   });
 });

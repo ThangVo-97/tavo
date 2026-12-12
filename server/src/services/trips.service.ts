@@ -5,11 +5,15 @@ import { findConflicts, overlaps, TURNAROUND_MIN, type Slot } from "../lib/confl
 import { HttpError, prisma } from "../lib/db.js";
 import { addDays, atVn, dateSchema, dateStr, daysFromToday, dbDate, isoWeekday, timeSchema, vnDate, vnTime } from "../lib/time.js";
 import { docWarnings, seatsOf } from "./fleet.service.js";
+import { notify } from "./notify.service.js";
 
 /** Chuyến theo lịch được tạo sẵn tới chừng này ngày sau hôm nay (để bán vé trước). */
 export const MAX_AHEAD_DAYS = 60;
 
 const fmtDay = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
+/** Thông báo cho người trong tổ lái, chỉ chuyến chưa chạy xong (sửa sổ chuyến cũ thì không làm phiền). */
+const upcoming = (t: { arriveAt: Date }) => t.arriveAt > new Date();
+
 export const tripLabel = (t: { departAt: Date; route: { name: string } }) => `${vnTime(t.departAt)} ${fmtDay(vnDate(t.departAt))} ${t.route.name}`;
 
 /** Tạo chuyến của một ngày từ các lịch chạy đang bật (chỉ từ hôm nay tới MAX_AHEAD_DAYS ngày tới). Gọi lại nhiều lần không tạo trùng. */
@@ -388,6 +392,8 @@ export async function createMany(actor: User, input: z.infer<typeof bulkInput>) 
   const days = await planDays(orgId, route.id, input.departTime, input.dates, input.vehicleId ?? null, ids, input.back);
   const bad = days.filter((d) => !d.ok);
   if (bad.length) throw new HttpError(409, `Không tạo được ${bad.length} ngày: ${bad.slice(0, 3).map((d) => `${fmtDay(d.date)} ${d.reason?.toLowerCase()}`).join("; ")}${bad.length > 3 ? "…" : ""}`);
+  const span = days.length === 1 ? fmtDay(days[0].date) : `${days.length} ngày từ ${fmtDay(days[0].date)} tới ${fmtDay(days[days.length - 1].date)}`;
+  const backText = backRoute && input.back ? `, quay đầu ${input.back.departTime} ${backRoute.name}` : "";
   const make = async (tx: Prisma.TransactionClient, r: { id: number; durationMinutes: number }, departAt: Date, price: number) =>
     tx.trip.create({
       data: {
@@ -401,10 +407,13 @@ export async function createMany(actor: User, input: z.infer<typeof bulkInput>) 
       await make(tx, route, atVn(d.date, input.departTime), input.price);
       if (input.back && backRoute && d.back) await make(tx, backRoute, atVn(d.back.date, d.back.departTime), input.back.price);
     }
-    const span = days.length === 1 ? fmtDay(days[0].date) : `${days.length} ngày từ ${fmtDay(days[0].date)} tới ${fmtDay(days[days.length - 1].date)}`;
-    const backText = backRoute && input.back ? `, quay đầu ${input.back.departTime} ${backRoute.name}` : "";
     await audit(orgId, actor.id, "trip.create", `Thêm chuyến tăng cường ${input.departTime} ${route.name}${backText}: ${span}`, tx);
   });
+  if (ids.length) {
+    await notify(orgId, { users: ids, except: actor.id }, {
+      kind: "crewAdded", title: "Bạn được xếp chạy chuyến tăng cường", body: `${input.departTime} ${route.name}${backText}: ${span}`, link: "/driver",
+    });
+  }
   return { created: days.length * (backRoute ? 2 : 1) };
 }
 
@@ -472,7 +481,31 @@ export async function update(actor: User, id: number, input: z.infer<typeof trip
     await tx.trip.update({ where: { id }, data });
     if (changes.length) await audit(actor.orgId, actor.id, "trip.update", `Chuyến ${tripLabel(t)}: ${changes.join(", ")}`, tx);
   });
+  if (upcoming(t)) await notifyCrewChange(actor, t, input, data);
   return detail(actor.orgId, id);
+}
+
+/** Báo tổ lái: người mới được xếp, người bị bỏ ra, người còn lại khi đổi giờ hoặc đổi xe. */
+async function notifyCrewChange(actor: User, t: TripFull, input: z.infer<typeof tripPatch>, data: Prisma.TripUncheckedUpdateInput) {
+  const departAt = (data.departAt as Date | undefined) ?? t.departAt;
+  const label = tripLabel({ departAt, route: t.route });
+  const link = `/driver/trips/${t.id}`;
+  const before = new Map(t.crew.map((c) => [c.userId, c.role]));
+  const after = input.crew ? new Map(input.crew.map((c) => [c.userId, c.role])) : before;
+  const plate = data.vehicleId !== undefined ? (data.vehicleId ? (await prisma.vehicle.findUnique({ where: { id: data.vehicleId as number } }))?.plate : null) : t.vehicle?.plate;
+  const role = (r: string) => (r === "DRIVER" ? "tài xế" : "phụ xe");
+  const to = (users: number[]) => ({ users, except: actor.id });
+  const added = [...after.keys()].filter((u) => !before.has(u));
+  const removed = [...before.keys()].filter((u) => !after.has(u));
+  for (const u of added) {
+    await notify(t.orgId, to([u]), { kind: "crewAdded", title: "Bạn được xếp chạy chuyến mới", body: `${label}, ${plate ? `xe ${plate}` : "chưa xếp xe"}, vai ${role(after.get(u)!)}.`, link });
+  }
+  if (removed.length) await notify(t.orgId, to(removed), { kind: "crewRemoved", title: "Bạn không còn chạy chuyến này", body: `${tripLabel(t)}. Văn phòng đã xếp người khác.`, link: "/driver" });
+  const what: string[] = [];
+  if (data.departAt) what.push(`giờ chạy ${vnTime(departAt)} (trước ${vnTime(t.departAt)})`);
+  if (data.vehicleId !== undefined) what.push(plate ? `đổi sang xe ${plate}` : "chưa có xe");
+  const kept = [...after.keys()].filter((u) => before.has(u));
+  if (what.length && kept.length) await notify(t.orgId, to(kept), { kind: "tripChanged", title: "Chuyến của bạn có thay đổi", body: `${label}: ${what.join(", ")}.`, link });
 }
 
 const NEXT: Record<TripStatus, TripStatus[]> = {
@@ -543,6 +576,18 @@ export async function setStatus(actor: User, id: number, status: TripStatus) {
     });
     await audit(actor.orgId, actor.id, "trip.status", `Chuyến ${tripLabel(t)}: ${STATUS_LABEL[status]}`, tx);
   });
+  if (status === "CANCELLED" && t.crew.length && upcoming(t)) {
+    await notify(t.orgId, { users: t.crew.map((c) => c.userId), except: actor.id }, { kind: "tripCancelled", title: "Chuyến của bạn đã hủy", body: `${tripLabel(t)}. Không cần chạy chuyến này.`, link: "/driver" });
+  }
+  if (status === "DEPARTED") {
+    const left = await prisma.parcel.count({ where: { tripId: id, status: "WAITING" } });
+    if (left) {
+      await notify(t.orgId, { perms: ["tickets"], except: actor.id }, {
+        kind: "parcelsLeft", title: `Xe đã chạy, còn ${left} đơn hàng chưa lên xe`, body: `Chuyến ${tripLabel(t)}. Chuyển hàng sang chuyến sau và báo người gửi.`,
+        link: `/parcels?date=${vnDate(t.departAt)}`,
+      });
+    }
+  }
   return detail(actor.orgId, id);
 }
 

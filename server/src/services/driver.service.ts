@@ -8,6 +8,7 @@ import { seatsOf } from "./fleet.service.js";
 import * as bookings from "./bookings.service.js";
 import * as parcels from "./parcels.service.js";
 import * as trips from "./trips.service.js";
+import { notify } from "./notify.service.js";
 
 /** Chuyến của tài xế / phụ xe: từ hôm qua tới 7 ngày tới, trừ chuyến đã hủy. */
 export async function myTrips(u: User) {
@@ -201,6 +202,10 @@ export async function reportIncident(u: User, tripId: number, input: z.infer<typ
   if (input.kind === "OTHER" && !input.note) throw new HttpError(400, "Ghi rõ sự cố");
   const i = await prisma.tripIncident.create({ data: { orgId: u.orgId, tripId, kind: input.kind, note: input.note ?? null, reportedById: u.id } });
   await audit(u.orgId, u.id, "trip.incident", `${u.name} báo sự cố chuyến ${trips.tripLabel(trip)}: ${trips.INCIDENT_LABEL[input.kind]}${input.note ? `, ${input.note}` : ""}`);
+  await notify(u.orgId, { perms: ["dispatch"], except: u.id }, {
+    kind: "incident", title: `Sự cố: ${trips.INCIDENT_LABEL[input.kind]}`,
+    body: `${u.name} báo, chuyến ${trips.tripLabel(trip)}${input.note ? `: ${input.note}` : ""}.`, link: `/dispatch?date=${vnDate(trip.departAt)}`,
+  });
   return { id: i.id };
 }
 

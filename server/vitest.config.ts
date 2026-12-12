@@ -6,7 +6,8 @@ const TEST_DB = process.env.TEST_DATABASE_URL ?? "postgresql://tavo:tavo@localho
 export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
-    env: { DATABASE_URL: TEST_DB, JWT_SECRET: "test-secret", TZ: "Asia/Ho_Chi_Minh" },
+    // VAPID rỗng: test không gửi thông báo đẩy thật (chỉ có chuông)
+    env: { DATABASE_URL: TEST_DB, JWT_SECRET: "test-secret", TZ: "Asia/Ho_Chi_Minh", VAPID_PUBLIC_KEY: "", VAPID_PRIVATE_KEY: "" },
     globalSetup: "./test/globalSetup.ts",
     fileParallelism: false,
   },

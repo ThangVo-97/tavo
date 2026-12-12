@@ -23,8 +23,6 @@ export function ParcelsPage() {
   const live = list.filter((p) => p.status !== "CANCELLED");
   const fees = live.reduce((s, p) => s + (p.paid ? p.fee : 0), 0);
   const owed = live.reduce((s, p) => s + p.toCollect, 0);
-  // gom theo chuyến, giữ thứ tự giờ chạy
-  const groups = [...new Map(list.map((p) => [p.trip.id, p.trip])).values()].map((t) => ({ trip: t, items: list.filter((p) => p.trip.id === t.id) }));
   return (
     <div>
       <PageTitle title="Hàng gửi" sub={fmtDay(date)} actions={<button type="button" className="btn-primary" onClick={() => setAdding(true)}><Icon name="plus" />Nhận hàng</button>} />
@@ -48,19 +46,7 @@ export function ParcelsPage() {
             <Stat label="Đã giao" value={live.filter((p) => p.status === "DELIVERED").length} tone="ok" />
             <Stat label="Cước đã thu" value={money(fees)} hint={owed ? `còn ${money(owed)} người nhận trả` : "không còn nợ cước"} />
           </div>
-          {groups.length === 0 ? <Empty icon="box">Ngày này chưa có hàng gửi. Bấm Nhận hàng để ghi đơn đầu tiên.</Empty> : (
-            <div className="space-y-5">
-              {groups.map((g) => (
-                <section key={g.trip.id}>
-                  <h2 className="mb-2 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-slate-700">
-                    <span className="tabular-nums text-slate-900">{g.trip.departTime}</span>{g.trip.route}
-                    <span className="font-normal text-slate-500">· {g.trip.plate ?? "chưa xếp xe"} · {STATUS_LABEL[g.trip.status]}</span>
-                  </h2>
-                  <ul className="space-y-2">{g.items.map((p) => <ParcelRow key={p.id} p={p} />)}</ul>
-                </section>
-              ))}
-            </div>
-          )}
+          {list.length === 0 ? <Empty icon="box">Ngày này chưa có hàng gửi. Bấm Nhận hàng để ghi đơn đầu tiên.</Empty> : <ParcelGroups list={list} />}
         </>
       )}
       {adding && <NewParcelModal date={date} onClose={() => setAdding(false)} />}
@@ -68,7 +54,25 @@ export function ParcelsPage() {
   );
 }
 
-function ParcelRow({ p, showTrip }: { p: Parcel; showTrip?: boolean }) {
+/** Đơn hàng gom theo chuyến, giữ thứ tự giờ chạy. Dùng chung cho trang đầy đủ và app văn phòng /m. */
+export function ParcelGroups({ list }: { list: Parcel[] }) {
+  const groups = [...new Map(list.map((p) => [p.trip.id, p.trip])).values()].map((t) => ({ trip: t, items: list.filter((p) => p.trip.id === t.id) }));
+  return (
+    <div className="space-y-5">
+      {groups.map((g) => (
+        <section key={g.trip.id}>
+          <h2 className="mb-2 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-slate-700">
+            <span className="tabular-nums text-slate-900">{g.trip.departTime}</span>{g.trip.route}
+            <span className="font-normal text-slate-500">· {g.trip.plate ?? "chưa xếp xe"} · {STATUS_LABEL[g.trip.status]}</span>
+          </h2>
+          <ul className="space-y-2">{g.items.map((p) => <ParcelRow key={p.id} p={p} />)}</ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export function ParcelRow({ p, showTrip }: { p: Parcel; showTrip?: boolean }) {
   const [deliver, setDeliver] = useState(false);
   const [moving, setMoving] = useState(false);
   const [paying, setPaying] = useState(false);
@@ -112,7 +116,7 @@ function ParcelRow({ p, showTrip }: { p: Parcel; showTrip?: boolean }) {
   );
 }
 
-function NewParcelModal({ date, onClose }: { date: string; onClose: () => void }) {
+export function NewParcelModal({ date, onClose }: { date: string; onClose: () => void }) {
   const board = useBoard(date);
   // gửi được cho chuyến chưa xuất bến
   const trips = (board.data?.trips ?? []).filter((t) => t.status === "SCHEDULED" || t.status === "BOARDING");

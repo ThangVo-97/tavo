@@ -13,6 +13,12 @@ export async function loadUser(req: Request, _res: Response, next: NextFunction)
   next();
 }
 
+/** Mọi tài khoản đã đăng nhập. */
+export function requireUser(req: Request, res: Response, next: NextFunction) {
+  if (!req.user) return res.status(401).json({ error: "Bạn cần đăng nhập" });
+  next();
+}
+
 /** Khu vực quản lý: có ít nhất một vai trò khác tài xế, phụ xe. */
 export function requireStaff(req: Request, res: Response, next: NextFunction) {
   if (!req.user) return res.status(401).json({ error: "Bạn cần đăng nhập" });

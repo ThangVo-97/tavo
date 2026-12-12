@@ -31,7 +31,7 @@ const fakePerson = () => {
 const fakePhone = () => `0900${String(between(0, 999999)).padStart(6, "0")}`;
 
 async function main() {
-  const tables = ["AuditLog", "Parcel", "PartnerPayout", "Expense", "Ticket", "Booking", "TripCrew", "Trip", "Schedule", "RouteStop", "Route", "Vehicle", "SeatLayout", "Partner", "User", "Organization"];
+  const tables = ["AuditLog", "Notification", "PushSubscription", "Parcel", "PartnerPayout", "Expense", "Ticket", "Booking", "TripCrew", "Trip", "Schedule", "RouteStop", "Route", "Vehicle", "SeatLayout", "Partner", "User", "Organization"];
   await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`);
 
   const org = await prisma.organization.create({

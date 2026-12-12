@@ -8,6 +8,7 @@ import { normalizePhone, personName } from "../lib/util.js";
 import { bookingInput, cancel as cancelBooking, place } from "./bookings.service.js";
 import { seatsOf } from "./fleet.service.js";
 import { ensureTrips, releaseExpiredHolds, tripLabel } from "./trips.service.js";
+import { notify, who } from "./notify.service.js";
 
 /*
  * Cộng tác viên (CTV) bán vé ăn hoa hồng cố định mỗi vé. Nhà xe thu hết tiền vé.
@@ -234,6 +235,12 @@ export async function book(u: User, input: z.infer<typeof partnerBookInput>) {
   const t = await prisma.trip.findFirst({ where: { id: input.tripId, orgId: u.orgId } });
   if (!t || !onSale(t)) throw new HttpError(400, "Chuyến này không còn bán");
   const b = await place({ ...input, orgId: u.orgId, channel: "PARTNER", partnerId: p.id, commission: p.commission, actor: u });
+  const trip = await prisma.trip.findUniqueOrThrow({ where: { id: t.id }, include: { route: true } });
+  await notify(u.orgId, { perms: ["tickets"], except: u.id }, {
+    kind: "partnerBooking", title: `CTV ${p.name} đặt ${input.seats.length} vé`,
+    body: `${who(b)} · ghế ${input.seats.join(", ")} chuyến ${tripLabel(trip)}. Khách chưa trả tiền.`,
+    link: `/tickets?date=${vnDate(trip.departAt)}&trip=${trip.id}`,
+  });
   return { id: b.id, code: b.code };
 }
 

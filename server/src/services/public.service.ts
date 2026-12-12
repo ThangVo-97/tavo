@@ -5,7 +5,8 @@ import { normalizePhone, rateLimiter } from "../lib/util.js";
 import { bankName, transferMemo, vietQrPayload } from "../lib/vietqr.js";
 import { bookingInput, place } from "./bookings.service.js";
 import { seatsOf } from "./fleet.service.js";
-import { ensureTrips, MAX_AHEAD_DAYS, releaseExpiredHolds } from "./trips.service.js";
+import { ensureTrips, MAX_AHEAD_DAYS, releaseExpiredHolds, tripLabel } from "./trips.service.js";
+import { notify, who } from "./notify.service.js";
 
 /** Khách đặt online phải đặt trước giờ xuất bến ít nhất chừng này phút. */
 export const ONLINE_CUTOFF_MIN = 30;
@@ -74,6 +75,12 @@ export async function hold(slug: string, input: z.infer<typeof holdInput>, ip: s
   const t = await prisma.trip.findFirst({ where: { id: input.tripId, orgId: org.id } });
   if (!t || !onSale(t)) throw new HttpError(400, "Chuyến này không còn bán online, hãy gọi nhà xe");
   const b = await place({ ...input, orgId: org.id, channel: "ONLINE", holdMinutes: org.holdMinutes });
+  const trip = await prisma.trip.findUniqueOrThrow({ where: { id: t.id }, include: { route: true } });
+  await notify(org.id, { perms: ["tickets"] }, {
+    kind: "hold", title: "Khách giữ chỗ online, cần gọi xác nhận",
+    body: `${who(b)} giữ ${input.seats.length} ghế (${input.seats.join(", ")}) chuyến ${tripLabel(trip)}. Giữ tới ${vnTime(b.holdUntil!)}.`,
+    link: `/tickets?date=${vnDate(trip.departAt)}&trip=${trip.id}`,
+  });
   return lookup(b.code, b.phone);
 }
 

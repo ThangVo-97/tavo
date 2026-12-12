@@ -29,7 +29,7 @@ export const parcelInput = z.object({
   receiverPhone: phone,
   fromStopId: z.number().int().nullish(),
   toStopId: z.number().int().nullish(),
-  fee: z.number().int().min(0).max(50_000_000),
+  fee: z.number().int().min(0).max(5_000_000, "Cước gửi hàng tối đa 5.000.000đ, kiểm tra lại số tiền"),
   payer: z.enum(["SENDER", "RECEIVER"]),
   /** người gửi trả: thu ngay bằng tiền mặt hay chuyển khoản */
   pay: z.enum(["CASH", "TRANSFER"]).nullish(),
@@ -127,6 +127,8 @@ export async function search(orgId: number, q: string) {
   const or: Prisma.ParcelWhereInput[] = [{ code }];
   if (tel) or.push({ senderPhone: tel }, { receiverPhone: tel });
   else if (digits.length >= 4) or.push({ senderPhone: { endsWith: digits } }, { receiverPhone: { endsWith: digits } });
+  // ở quầy hay chỉ đọc mấy ký tự cuối của mã đơn
+  if (/^[A-Z0-9]{3,}$/.test(code)) or.push({ code: { endsWith: code } });
   const list = await prisma.parcel.findMany({
     where: { orgId, OR: or, createdAt: { gte: dbDate(addDays(vnDate(), -60)) } },
     include, orderBy: { createdAt: "desc" }, take: 30,

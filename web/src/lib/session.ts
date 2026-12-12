@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api, ApiError, type Me, type Perm } from "./api";
+import { dropPush } from "../features/notifications/hooks";
 
 export function useMe() {
   return useQuery({
@@ -27,7 +28,8 @@ export function useLogout() {
   const qc = useQueryClient();
   const nav = useNavigate();
   return useMutation({
-    mutationFn: () => api.post("/auth/logout"),
+    // máy này thôi nhận thông báo của tài khoản vừa đăng xuất
+    mutationFn: async () => { await dropPush(); return api.post("/auth/logout"); },
     onSuccess: () => {
       nav("/login", { replace: true });
       qc.setQueryData(["me"], null);

@@ -5,6 +5,8 @@ import { useCan, useLogout, useMe } from "../lib/session";
 import { Icon, type IconName } from "./Icon";
 import { pageReady, pageTransition, pageTransitionRunning } from "../lib/viewTransition";
 import { Bubble } from "./Bubble";
+import { Bell } from "../features/notifications/Bell";
+import { useOpenFromPush } from "../features/notifications/hooks";
 
 export function Logo({ light, sub }: { light?: boolean; sub?: string }) {
   return (
@@ -34,6 +36,8 @@ const MENU: Item[] = [
 ];
 const isOn = (path: string, to: string) => (to === "/" ? path === "/" : path === to || path.startsWith(`${to}/`));
 
+const sameLink = (l: string) => l;
+
 /** Bề rộng menu điện thoại (w-72); trang trượt sang phải gần bằng chừng này khi mở menu. */
 const MENU_W = 288;
 
@@ -47,6 +51,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const me = useMe().data;
   const can = useCan();
   const logout = useLogout();
+  useOpenFromPush(sameLink);
   const [open, setOpen] = useState(false);
   const [opens, setOpens] = useState(0); // đếm lần mở: các mục menu trượt vào lại mỗi lần mở
   // trang "đóng băng" (position: fixed) trong lúc menu mở để thu nhỏ đúng khung màn hình; nhớ chỗ đang cuộn để trả lại
@@ -147,6 +152,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="truncate text-xs on-dark-faint">{me.roleLabel}</div>
         </div>
       </div>
+      <Bell row className="mt-2" />
       {can("tickets") && <Link to="/m" onClick={() => chooseView("phone")} className="pressable mt-2 flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm on-dark-muted hover:bg-white/10 hover:text-white md:hidden"><Icon name="phone" />Bản điện thoại</Link>}
       <button type="button" onClick={() => logout.mutate()} className="pressable mt-1 flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm on-dark-muted hover:bg-white/10 hover:text-white"><Icon name="logout" />Đăng xuất</button>
     </div>
@@ -174,6 +180,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="relative flex justify-center pt-4 pb-2"><img src="/favicon.svg" alt="Tavo" title={me.org.name} className="size-10 rounded-xl shadow-glow" /></div>
         <div className="relative flex-1 overflow-y-auto"><NavList items={items} vt rail /></div>
         <div className="relative flex flex-col items-center gap-2 border-t border-white/10 py-3">
+          <Bell />
           <span title={`${me.name} · ${me.roleLabel}`} className="flex size-9 items-center justify-center rounded-full bg-brand-500 text-sm font-bold text-white">{initials}</span>
           <button type="button" onClick={() => logout.mutate()} title="Đăng xuất" aria-label="Đăng xuất" className="pressable rounded-xl p-2 on-dark-muted hover:bg-white/10 hover:text-white"><Icon name="logout" /></button>
         </div>
@@ -192,7 +199,10 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="menu-anim relative z-20 min-h-dvh bg-slate-50 max-md:shadow-2xl" style={page} onTransitionEnd={(e) => { if (e.target === e.currentTarget && e.propertyName === "transform" && !open) unfreeze(); }}>
         <header className="brand-surface sticky top-0 z-30 flex items-center justify-between px-4 py-2.5 shadow-lift md:hidden">
           <Logo light sub={me.org.name} />
+          <div className="flex shrink-0 items-center gap-1">
+          <Bell />
           <button type="button" className="pressable rounded-xl p-2 text-white hover:bg-white/10" onClick={openMenu} aria-label="Mở menu" aria-expanded={open}><Icon name="menu" /></button>
+          </div>
         </header>
         <div style={frozen ? { transform: `translateY(${-frozen.y}px)` } : undefined}>
           <PageMain key={loc.pathname}>{children}</PageMain>

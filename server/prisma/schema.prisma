@@ -125,6 +125,7 @@ model Organization {
   partners  Partner[]
   payouts   PartnerPayout[]
   parcels   Parcel[]
+  notifications Notification[]
 }
 
 /// Nhân viên nhà xe, kể cả tài xế và phụ xe. Đăng nhập bằng SĐT + mật khẩu.
@@ -157,6 +158,8 @@ model User {
   incidents        TripIncident[]
   parcelsCreated   Parcel[]        @relation("parcelCreatedBy")
   parcelsCollected Parcel[]        @relation("parcelCollectedBy")
+  notifications    Notification[]
+  pushSubs         PushSubscription[]
 
   @@index([orgId])
 }
@@ -494,4 +497,39 @@ model Parcel {
   @@index([tripId])
   @@index([orgId, receiverPhone])
   @@index([orgId, senderPhone])
+}
+
+/// Thông báo cho một người: chuông trong app, kèm thông báo đẩy tới các máy đã bật.
+model Notification {
+  id        Int          @id @default(autoincrement())
+  orgId     Int
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId    Int
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// loại: hold, partnerBooking, incident, crewAdded, crewRemoved, tripChanged, tripCancelled, parcelsLeft, docExpiry, licenseExpiry
+  kind      String
+  title     String
+  body      String
+  /// trang mở khi bấm vào
+  link      String?
+  /// chống gửi trùng (nhắc giấy tờ): mỗi người một key chỉ nhận một lần
+  key       String?
+  readAt    DateTime?
+  createdAt DateTime     @default(now())
+
+  @@unique([userId, key])
+  @@index([userId, createdAt])
+}
+
+/// Máy đã bật thông báo đẩy (Web Push). Một máy (endpoint) chỉ thuộc người đăng nhập sau cùng.
+model PushSubscription {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }

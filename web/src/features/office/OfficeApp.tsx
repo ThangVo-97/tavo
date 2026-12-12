@@ -12,15 +12,30 @@ import { Empty, ErrorBox, Modal, Segmented, Spinner, useToast } from "../../comp
 import { useBoard, useSeatMap, useTicketAction, useTripBookings } from "../trips/hooks";
 import { BOOKING_LABEL, BOOKING_TONE, STATUS_LABEL, STATUS_TONE, type Booking, type Trip } from "../trips/types";
 import { BookingModal } from "../tickets/BookingModal";
+import { Bell } from "../notifications/Bell";
+import { useOpenFromPush, type Notice } from "../notifications/hooks";
+import { useParcels, useParcelSearch } from "../parcels/hooks";
+import { NewParcelModal, ParcelGroups, ParcelRow } from "../parcels/ParcelsPage";
+import type { Parcel } from "../parcels/types";
 import { SellPanel } from "../tickets/SellPanel";
 
-type Tab = "sell" | "find" | "holds" | "me";
+type Tab = "sell" | "goods" | "find" | "holds" | "me";
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: "sell", label: "Bán vé", icon: "ticket" },
+  { id: "goods", label: "Hàng gửi", icon: "box" },
   { id: "find", label: "Tìm vé", icon: "search" },
   { id: "holds", label: "Giữ chỗ", icon: "clock" },
   { id: "me", label: "Tôi", icon: "users" },
 ];
+
+/** Thông báo trỏ tới trang đầy đủ: mở tab tương ứng của app văn phòng. */
+function officeLink(link: string, n?: Notice) {
+  if (n?.kind === "hold") return "/m?tab=holds";
+  const u = new URL(link, window.location.origin);
+  if (u.pathname === "/tickets") return `/m${u.search}`;
+  if (u.pathname === "/parcels") return `/m?tab=goods${u.search ? `&${u.search.slice(1)}` : ""}`;
+  return link;
+}
 
 const useHolds = () => useQuery({ queryKey: ["holds"], queryFn: () => api.get<Booking[]>("/admin/holds"), refetchInterval: 30_000 });
 
@@ -34,6 +49,7 @@ export function OfficeApp() {
   const tab = (params.get("tab") as Tab | null) ?? "sell";
   const [open, setOpen] = useState<number | null>(null);
   const holds = useHolds();
+  useOpenFromPush(officeLink);
   // thông báo nổi lên trên thanh tab
   useEffect(() => {
     document.documentElement.style.setProperty("--toast-lift", "calc(4.5rem + env(safe-area-inset-bottom))");
@@ -51,15 +67,18 @@ export function OfficeApp() {
       <header className="brand-surface sticky top-0 z-30 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
         <div className="mx-auto flex max-w-lg md:max-w-2xl items-center justify-between gap-3">
           <Logo light sub={me.org.name} />
+          <div className="flex shrink-0 items-center gap-1">
+          <Bell map={officeLink} />
           <button type="button" onClick={() => go("me")} aria-label="Tài khoản"
             className="pressable flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-500 text-sm font-bold text-white">
             {me.name.split(" ").slice(-1)[0]?.[0] ?? "?"}
           </button>
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-lg md:max-w-2xl px-3 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom))]">
         <div key={tab} className="animate-fade-up">
-          {tab === "sell" ? <SellTab onOpen={setOpen} /> : tab === "find" ? <FindTab onOpen={setOpen} /> : tab === "holds" ? <HoldsTab onOpen={setOpen} /> : <MeTab />}
+          {tab === "sell" ? <SellTab onOpen={setOpen} /> : tab === "goods" ? <GoodsTab /> : tab === "find" ? <FindTab onOpen={setOpen} /> : tab === "holds" ? <HoldsTab onOpen={setOpen} /> : <MeTab />}
         </div>
       </main>
       <TabBar tab={tab} onTab={go} badge={{ holds: held }} />
@@ -83,7 +102,7 @@ function TabBar({ tab, onTab, badge }: { tab: Tab; onTab: (t: Tab) => void; badg
   }, [tab]);
   return (
     <nav aria-label="Chuyển mục" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-      <div ref={bar} className="relative mx-auto grid max-w-lg md:max-w-2xl grid-cols-4 px-2 py-1.5">
+      <div ref={bar} className="relative mx-auto grid max-w-lg md:max-w-2xl grid-cols-5 px-1 py-1.5">
         <div className="absolute inset-y-1.5 left-0" style={{ width: "100%" }}>
           <Bubble pos={box?.x ?? null} size={box?.w ?? 0} axis="x" className="bubble-light rounded-2xl" />
         </div>
@@ -110,7 +129,8 @@ function TabBar({ tab, onTab, badge }: { tab: Tab; onTab: (t: Tab) => void; badg
 
 const dayChip = (d: string) => {
   const n = Math.round((new Date(`${d}T00:00:00Z`).getTime() - new Date(`${today()}T00:00:00Z`).getTime()) / 86_400_000);
-  return n === 0 ? "Hôm nay" : n === 1 ? "Ngày mai" : fmtDay(d).replace("Thứ ", "T").replace("Chủ nhật", "CN");
+  const w = new Date(`${d}T00:00:00Z`).getUTCDay();
+  return n === 0 ? "Hôm nay" : n === 1 ? "Ngày mai" : `${w === 0 ? "CN" : `T${w + 1}`}, ${d.slice(8, 10)}/${d.slice(5, 7)}`;
 };
 
 function SellTab({ onOpen }: { onOpen: (id: number) => void }) {
@@ -127,23 +147,9 @@ function SellTab({ onOpen }: { onOpen: (id: number) => void }) {
     return n;
   }, { replace: !push });
   if (tripId && trip) return <TripScreen key={trip.id} trip={trip} onBack={() => set("trip", null)} onOpen={onOpen} />;
-  const days = Array.from({ length: 7 }, (_, i) => addDays(today(), i));
   return (
     <div className="space-y-3">
-      <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none]">
-        {days.map((d) => (
-          <button key={d} type="button" onClick={() => set("date", d)} aria-pressed={d === date}
-            className={`pressable shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap ${d === date ? "bg-brand-500 text-white shadow-glow" : "border border-slate-200 bg-white text-slate-700"}`}>
-            {dayChip(d)}
-          </button>
-        ))}
-        <label className="relative shrink-0">
-          <span className={`pressable flex items-center gap-1 rounded-full border px-3.5 py-1.5 text-sm font-medium whitespace-nowrap ${days.includes(date) ? "border-slate-200 bg-white text-slate-700" : "border-brand-500 bg-brand-500 text-white"}`}>
-            {days.includes(date) ? "Ngày khác" : fmtDay(date)}
-          </span>
-          <input type="date" aria-label="Chọn ngày" className="absolute inset-0 opacity-0" value={date} onChange={(e) => e.target.value && set("date", e.target.value)} />
-        </label>
-      </div>
+      <DayStrip date={date} onChange={(d) => set("date", d)} />
       {board.isPending ? <Spinner full /> : !board.data ? <ErrorBox error={board.error} /> : trips.length === 0 ? (
         <Empty icon="ticket">{fmtDay(date)} chưa có chuyến nào.</Empty>
       ) : (
@@ -151,6 +157,27 @@ function SellTab({ onOpen }: { onOpen: (id: number) => void }) {
           {trips.map((t, i) => <li key={t.id} className="animate-fade-up" style={{ animationDelay: `${i * 30}ms` }}><TripCard trip={t} onPick={() => set("trip", String(t.id), true)} /></li>)}
         </ul>
       )}
+    </div>
+  );
+}
+
+/** Dải chọn ngày: 7 ngày tới, thêm ô chọn ngày khác. */
+function DayStrip({ date, onChange }: { date: string; onChange: (d: string) => void }) {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(today(), i));
+  return (
+    <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none]">
+      {days.map((d) => (
+        <button key={d} type="button" onClick={() => onChange(d)} aria-pressed={d === date}
+          className={`pressable shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap ${d === date ? "bg-brand-500 text-white shadow-glow" : "border border-slate-200 bg-white text-slate-700"}`}>
+          {dayChip(d)}
+        </button>
+      ))}
+      <label className="relative shrink-0">
+        <span className={`pressable flex items-center gap-1 rounded-full border px-3.5 py-1.5 text-sm font-medium whitespace-nowrap ${days.includes(date) ? "border-slate-200 bg-white text-slate-700" : "border-brand-500 bg-brand-500 text-white"}`}>
+          {days.includes(date) ? "Ngày khác" : fmtDay(date)}
+        </span>
+        <input type="date" aria-label="Chọn ngày" className="absolute inset-0 opacity-0" value={date} onChange={(e) => e.target.value && onChange(e.target.value)} />
+      </label>
     </div>
   );
 }
@@ -294,6 +321,61 @@ function BookingCard({ b, onOpen, showTrip, extra }: { b: Booking; onOpen: (id: 
         </a>}
       </div>
       {extra}
+    </div>
+  );
+}
+
+// ---------- Hàng gửi ----------
+
+/** Nhận hàng ở quầy, tra đơn khi người nhận tới lấy, giao và thu cước. Ngày dùng chung với tab Bán vé (?date=). */
+function GoodsTab() {
+  const [params, setParams] = useSearchParams();
+  const date = params.get("date") ?? today();
+  const [q, setQ] = useState("");
+  const [adding, setAdding] = useState(false);
+  const day = useParcels(date);
+  const term = q.trim();
+  const found = useParcelSearch(term);
+  const list = day.data ?? [];
+  const live = list.filter((p) => p.status !== "CANCELLED");
+  const count = (s: Parcel["status"]) => live.filter((p) => p.status === s).length;
+  const owed = live.reduce((s, p) => s + p.toCollect, 0);
+  const setDate = (d: string) => setParams((p) => { const n = new URLSearchParams(p); n.set("date", d); n.delete("trip"); return n; }, { replace: true });
+  return (
+    <div className="space-y-3">
+      <div className="relative">
+        <Icon name="search" className="pointer-events-none absolute top-3 left-3 size-5 text-slate-400" />
+        <input className="input h-12 rounded-2xl pl-10 text-base" type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)}
+          placeholder="Mã đơn, SĐT người gửi hoặc nhận" aria-label="Tìm đơn hàng" />
+      </div>
+      {term.length >= 3 ? (
+        found.isPending ? <Spinner full /> : !found.data ? <ErrorBox error={found.error} /> : !found.data.length ? <Empty icon="search">Không thấy đơn hàng nào khớp "{term}".</Empty> : (
+          <ul className="space-y-2">{found.data.map((p) => <ParcelRow key={p.id} p={p} showTrip />)}</ul>
+        )
+      ) : (
+        <>
+          <DayStrip date={date} onChange={setDate} />
+          {day.isPending ? <Spinner full /> : !day.data ? <ErrorBox error={day.error} /> : (
+            <>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                {[["Chờ lên xe", count("WAITING")], ["Trên xe", count("LOADED")], ["Đã giao", count("DELIVERED")]].map(([label, n]) => (
+                  <div key={label} className="card px-2 py-2.5"><div className="text-xl font-bold text-slate-900 tabular-nums">{n}</div><div className="text-xs text-slate-500">{label}</div></div>
+                ))}
+              </div>
+              {owed > 0 && <p className="px-1 text-sm text-slate-600">Còn <b className="tabular-nums text-accent-800">{money(owed)}</b> cước người nhận trả khi lấy hàng.</p>}
+              {list.length === 0 ? <Empty icon="box">{fmtDay(date)} chưa có hàng gửi. Bấm Nhận hàng để ghi đơn đầu tiên.</Empty> : <ParcelGroups list={list} />}
+            </>
+          )}
+        </>
+      )}
+      {/* nút nhận hàng nổi ngay trên thanh tab */}
+      <div className="h-16" aria-hidden />
+      <div className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 px-3">
+        <div className="mx-auto flex max-w-lg md:max-w-2xl justify-end">
+          <button type="button" className="btn-primary shadow-lift" onClick={() => setAdding(true)}><Icon name="plus" />Nhận hàng</button>
+        </div>
+      </div>
+      {adding && <NewParcelModal date={date} onClose={() => setAdding(false)} />}
     </div>
   );
 }

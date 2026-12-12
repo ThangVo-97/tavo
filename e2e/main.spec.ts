@@ -151,7 +151,10 @@ test("văn phòng trên điện thoại: vào thẳng app /m, giữ chỗ online
 
   await login(page, "0900000003");
   await expect(page).toHaveURL(/\/m$/);
-  await page.getByRole("button", { name: /Giữ chỗ/ }).click();
+  // chuông báo có khách giữ chỗ; bấm thông báo mở tab Giữ chỗ
+  await page.getByRole("button", { name: /^Thông báo, \d+ chưa đọc/ }).click();
+  await page.getByRole("dialog", { name: "Thông báo" }).getByRole("button", { name: /Anh Khách Giữ Chỗ M giữ 1 ghế/ }).click();
+  await expect(page).toHaveURL(/tab=holds/);
   const card = page.locator(".card", { hasText: "Anh Khách Giữ Chỗ M" });
   await expect(card.getByRole("link", { name: /Gọi 0977 000 333/ })).toBeVisible();
   await card.getByRole("button", { name: "Xác nhận" }).click();
@@ -173,4 +176,23 @@ test("văn phòng trên điện thoại: vào thẳng app /m, giữ chỗ online
   await sheet.getByRole("button", { name: "Đặt chỗ, thu sau" }).click();
   await expect(page.getByText(`Đã đặt ghế ${seat} cho chị M, thu sau`)).toBeVisible();
   await expect(page.getByRole("button", { name: `Ghế ${seat}, Đã đặt, chưa thu, chị M` })).toBeVisible();
+
+  // nhận hàng gửi ở quầy, người nhận trả cước; tra lại bằng mấy ký tự cuối của mã đơn
+  await page.getByRole("button", { name: "Hàng gửi", exact: true }).click();
+  await page.getByRole("button", { name: "Nhận hàng" }).click();
+  const form = page.getByRole("dialog", { name: "Nhận hàng gửi" });
+  await form.getByLabel("Hàng gửi").fill("Thùng sầu riêng");
+  await form.getByLabel("Người gửi", { exact: true }).fill("Người Gửi M");
+  await form.getByLabel("SĐT người gửi").fill("0988555666");
+  await form.getByLabel("Người nhận", { exact: true }).fill("Người Nhận M");
+  await form.getByLabel("SĐT người nhận").fill("0988555777");
+  await form.getByLabel("Cước").fill("70");
+  await form.getByRole("tab", { name: "Người nhận trả" }).click();
+  await noOverflow(page);
+  await form.getByRole("button", { name: "Nhận hàng", exact: true }).click();
+  const toast = page.getByText(/Đã nhận hàng, mã đơn H/);
+  await expect(toast).toBeVisible({ timeout: 8000 });
+  const code = (await toast.textContent())!.match(/H\w+/)![0];
+  await page.getByLabel("Tìm đơn hàng").fill(code.slice(-4));
+  await expect(page.locator(".card", { hasText: code })).toContainText("Người nhận trả 70.000đ khi lấy hàng");
 });
