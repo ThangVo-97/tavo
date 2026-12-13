@@ -1,7 +1,7 @@
 import webpush from "web-push";
 import { z } from "zod";
 import type { User } from "@prisma/client";
-import { prisma } from "../lib/db.js";
+import { HttpError, prisma } from "../lib/db.js";
 import { ROLE_PERMS, type Perm } from "../lib/roles.js";
 import { addDays, dateStr, daysFromToday, dbDate, vnDate } from "../lib/time.js";
 import { DOC_WARN_DAYS, docWarnings } from "./fleet.service.js";
@@ -32,18 +32,16 @@ async function recipients(orgId: number, to: Audience) {
 /** Gửi một thông báo. Trả về số người nhận mới (có key thì người đã nhận rồi không nhận lại). */
 export async function notify(orgId: number, to: Audience, n: Note) {
   try {
-    let ids = await recipients(orgId, to);
-    if (n.key && ids.length) {
-      const had = await prisma.notification.findMany({ where: { userId: { in: ids }, key: n.key }, select: { userId: true } });
-      const skip = new Set(had.map((h) => h.userId));
-      ids = ids.filter((id) => !skip.has(id));
-    }
-    if (!ids.length) return 0;
-    await prisma.notification.createMany({
-      data: ids.map((userId) => ({ orgId, userId, kind: n.kind, title: n.title, body: n.body, link: n.link ?? null, key: n.key ?? null })),
+    const users = await recipients(orgId, to);
+    if (!users.length) return 0;
+    // có key thì người đã nhận rồi bị bỏ qua (index userId + key); chỉ đẩy tới người vừa được lưu, kể cả khi hai lần quét chạy chồng nhau
+    const made = await prisma.notification.createManyAndReturn({
+      data: users.map((userId) => ({ orgId, userId, kind: n.kind, title: n.title, body: n.body, link: n.link ?? null, key: n.key ?? null })),
       skipDuplicates: true,
+      select: { userId: true },
     });
-    void push(ids, n);
+    const ids = made.map((m) => m.userId);
+    if (ids.length) push(ids, n).catch((e) => console.error("push", e));
     return ids.length;
   } catch (e) {
     console.error("notify", e);
@@ -81,9 +79,14 @@ export const subscribeInput = z.object({
   keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
 });
 
-/** Bật thông báo đẩy trên máy này. Máy đã đăng ký cho người khác (đổi tài khoản) thì chuyển sang người đang đăng nhập. */
+/**
+ * Bật thông báo đẩy trên máy này. Máy đã đăng ký cho người khác (đổi tài khoản) thì chuyển sang người đang đăng nhập,
+ * nhưng chỉ khi gửi đúng khóa của máy đó: biết mỗi endpoint thì không giành được máy của người khác.
+ */
 export async function subscribe(u: User, input: z.infer<typeof subscribeInput>) {
   const data = { userId: u.id, p256dh: input.keys.p256dh, auth: input.keys.auth };
+  const old = await prisma.pushSubscription.findUnique({ where: { endpoint: input.endpoint } });
+  if (old && old.userId !== u.id && (old.p256dh !== data.p256dh || old.auth !== data.auth)) throw new HttpError(409, "Máy này đang nhận thông báo của tài khoản khác");
   await prisma.pushSubscription.upsert({ where: { endpoint: input.endpoint }, create: { endpoint: input.endpoint, ...data }, update: data });
   return { ok: true };
 }

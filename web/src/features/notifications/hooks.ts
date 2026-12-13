@@ -51,9 +51,19 @@ function keyBytes(b64: string) {
   return Uint8Array.from(s, (c) => c.charCodeAt(0));
 }
 
+/** Đăng ký thông báo đẩy hiện có của máy. Không chờ `serviceWorker.ready`: service worker đăng ký hỏng thì nó không bao giờ xong (đăng xuất bị treo). */
 async function currentSub() {
-  const reg = await navigator.serviceWorker.ready;
-  return reg.pushManager.getSubscription();
+  const reg = await navigator.serviceWorker.getRegistration();
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+
+/** Service worker đã chạy, để đăng ký thông báo; quá 10 giây thì báo lỗi thay vì treo nút Bật. */
+async function readyReg() {
+  if (!(await navigator.serviceWorker.getRegistration())) await navigator.serviceWorker.register("/sw.js");
+  return Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<never>((_, no) => setTimeout(() => no(new Error("Trình duyệt chưa sẵn sàng nhận thông báo. Tải lại trang rồi thử lại.")), 10_000)),
+  ]);
 }
 
 /** Tắt thông báo đẩy của máy này (lúc đăng xuất: máy không còn nhận thông báo của tài khoản cũ). */
@@ -93,7 +103,7 @@ export function usePush() {
       if (perm !== "granted") return done(perm === "denied" ? "denied" : "off");
       const { key } = await api.get<{ key: string | null }>("/notifications/push-key");
       if (!key) return done("no-server");
-      const reg = await navigator.serviceWorker.ready;
+      const reg = await readyReg();
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) }).catch(() => {
         // Chrome ẩn danh, trình duyệt không có dịch vụ đẩy…: lỗi tiếng Anh khó hiểu, báo lại cho dễ hiểu
         throw new Error("Trình duyệt này chưa bật được thông báo. Mở Tavo bằng trình duyệt thường (không ẩn danh) rồi thử lại.");

@@ -187,6 +187,92 @@
 }
 
 
+/* ---------- trang giới thiệu, đặt vé của nhà xe (/book/:slug) ---------- */
+
+/* màu cho cảnh 3D (three.js đọc các biến này qua getComputedStyle, component không viết mã màu) */
+:root {
+  --scene-body: #f8fafc;
+  --scene-glass: #3b4a60;
+  --scene-trim: #1e293b;
+  --scene-tire: #111318;
+  --scene-rim: #cbd5e1;
+  --scene-headlight: #fff4dc;
+  --scene-taillight: #ef4444;
+  --scene-lamp: #ffd28a;
+  --scene-road: #1f2733;
+  --scene-line: #e2e8f0;
+  --scene-grain-light: rgb(255 255 255 / 0.05);
+  --scene-grain-dark: rgb(0 0 0 / 0.18);
+  --scene-ground: #0f172a;
+  --scene-fog: #0f172a;
+  --scene-sky: #94a3b8;
+  --scene-sun: #ffd9b8;
+  --scene-text: #0f172a;
+  --scene-sign: #05070b;
+}
+
+/* mép cảnh 3D mờ dần vào nền: điện thoại mờ trên dưới, máy tính mờ thêm mép trái (chữ nằm bên trái) */
+.scene-mask {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black 14%, black 80%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, black 14%, black 80%, transparent);
+}
+@media (min-width: 1024px) {
+  .scene-mask {
+    -webkit-mask-image: linear-gradient(to right, transparent, black 26%), linear-gradient(to bottom, transparent, black 12%, black 84%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to right, transparent, black 26%), linear-gradient(to bottom, transparent, black 12%, black 84%, transparent);
+    mask-composite: intersect;
+  }
+}
+
+/* tấm kính trên nền tối */
+.glass-dark {
+  @apply border border-white/10 bg-white/[0.06] backdrop-blur-xl;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 24px 48px -24px rgb(0 0 0 / 0.7);
+}
+/* tấm kính sáng: thanh đặt vé nổi */
+.glass-light {
+  @apply border border-white bg-white/85 backdrop-blur-xl;
+  box-shadow: 0 -2px 0 rgb(255 255 255 / 0.6) inset, 0 18px 40px -16px rgb(15 23 42 / 0.35);
+}
+/* chữ tiêu đề ánh kim cam */
+.text-shine {
+  @apply bg-linear-to-br from-white via-brand-100 to-brand-400 bg-clip-text text-transparent;
+}
+
+/* hiện dần khi cuộn tới: nghiêng ra sau rồi dựng thẳng (gắn data-shown khi vào màn hình) */
+.reveal {
+  opacity: 0;
+  transform: perspective(1000px) translateY(32px) rotateX(16deg);
+  transform-origin: 50% 100%;
+  transition: opacity 0.7s var(--ease-out-soft), transform 1s var(--ease-out-soft);
+  transition-delay: var(--d, 0ms);
+}
+/* lật như tấm thẻ */
+.reveal.flip { transform: perspective(1000px) rotateY(-55deg) translateX(24px); transform-origin: 0 50%; }
+.reveal[data-shown] { opacity: 1; transform: none; }
+
+/* thẻ nghiêng 3D theo con trỏ (--rx, --ry đặt bằng JS), kèm vệt sáng chạy theo (--gx, --gy) */
+.tilt-3d {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transform-style: preserve-3d;
+  transition: transform 0.6s var(--ease-out-soft), box-shadow 0.3s ease-out, border-color 0.3s ease-out;
+}
+.tilt-3d[data-tilting] { transition-duration: 0.1s, 0.3s, 0.3s; @apply border-brand-200 shadow-lift; }
+.tilt-pop { transform: translateZ(36px); }
+.tilt-glare {
+  @apply pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 transition-opacity duration-300;
+  background: radial-gradient(380px circle at var(--gx, 50%) var(--gy, 50%), rgb(255 255 255 / 0.7), transparent 45%);
+  mix-blend-mode: soft-light;
+}
+.tilt-3d[data-tilting] .tilt-glare { @apply opacity-100; }
+
+/* thanh đặt vé nổi: trượt vào khi đã lướt qua đầu trang */
+.dock { transition: transform 0.5s var(--ease-ios), opacity 0.3s ease-out; }
+.dock[data-hidden] { opacity: 0; pointer-events: none; }
+.dock-bottom[data-hidden] { transform: translateY(120%); }
+.dock-top[data-hidden] { transform: translateY(-110%); }
+
 /* người dùng tắt chuyển động trong hệ điều hành: tắt hết */
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }

@@ -613,6 +613,9 @@ describe("thông báo", () => {
     // đổi giờ: người còn trong tổ lái được báo
     await as.patch(`/api/admin/trips/${t.id}`).send({ departTime: "09:15" });
     expect((await inbox(await login(d2.phone))).items[0]).toMatchObject({ kind: "tripChanged", body: expect.stringContaining("giờ chạy 09:15 (trước 08:00)") });
+    // đổi lái sang phụ: người đó được báo vai mới
+    await as.patch(`/api/admin/trips/${t.id}`).send({ crew: [{ userId: driver.id, role: "DRIVER" }, { userId: d2.id, role: "ASSISTANT" }] });
+    expect((await inbox(await login(d2.phone))).items[0]).toMatchObject({ kind: "tripChanged", body: expect.stringContaining("bạn chuyển sang vai phụ xe") });
 
     // sự cố: người điều xe (chủ xe) nhận, văn phòng không có quyền điều xe thì không
     const d2a = await login(d2.phone);
@@ -650,6 +653,9 @@ describe("thông báo", () => {
     expect((await as.post("/api/notifications/push").send(sub)).status).toBe(200);
     // cùng máy, đổi tài khoản: máy chuyển sang người mới
     await d.post("/api/notifications/push").send(sub);
+    expect(await prisma.pushSubscription.findMany()).toEqual([expect.objectContaining({ userId: driver.id })]);
+    // chỉ biết endpoint mà không có đúng khóa của máy: không giành được máy của người khác
+    expect((await as.post("/api/notifications/push").send({ ...sub, keys: { p256dh: "x", auth: "y" } })).status).toBe(409);
     expect(await prisma.pushSubscription.findMany()).toEqual([expect.objectContaining({ userId: driver.id })]);
     await d.post("/api/notifications/push/remove").send({ endpoint: sub.endpoint });
     expect(await prisma.pushSubscription.count()).toBe(0);

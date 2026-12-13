@@ -505,7 +505,13 @@ async function notifyCrewChange(actor: User, t: TripFull, input: z.infer<typeof 
   if (data.departAt) what.push(`giờ chạy ${vnTime(departAt)} (trước ${vnTime(t.departAt)})`);
   if (data.vehicleId !== undefined) what.push(plate ? `đổi sang xe ${plate}` : "chưa có xe");
   const kept = [...after.keys()].filter((u) => before.has(u));
-  if (what.length && kept.length) await notify(t.orgId, to(kept), { kind: "tripChanged", title: "Chuyến của bạn có thay đổi", body: `${label}: ${what.join(", ")}.`, link });
+  // đổi lái ↔ phụ: báo riêng người đó, kèm giờ / xe nếu cũng đổi
+  const swapped = kept.filter((u) => before.get(u) !== after.get(u));
+  for (const u of swapped) {
+    await notify(t.orgId, to([u]), { kind: "tripChanged", title: "Chuyến của bạn có thay đổi", body: `${label}: ${[`bạn chuyển sang vai ${role(after.get(u)!)}`, ...what].join(", ")}.`, link });
+  }
+  const rest = kept.filter((u) => !swapped.includes(u));
+  if (what.length && rest.length) await notify(t.orgId, to(rest), { kind: "tripChanged", title: "Chuyến của bạn có thay đổi", body: `${label}: ${what.join(", ")}.`, link });
 }
 
 const NEXT: Record<TripStatus, TripStatus[]> = {

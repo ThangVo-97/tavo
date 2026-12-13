@@ -18,13 +18,22 @@ async function orgOf(slug: string) {
   return org;
 }
 
-/** Trang đặt vé của nhà xe: tên, liên hệ, tuyến đang chạy. */
+/** Trang giới thiệu, đặt vé của nhà xe: tên, liên hệ, tuyến đang chạy kèm giờ chạy cố định và giá thấp nhất. */
 export async function info(slug: string) {
   const org = await orgOf(slug);
-  const routes = await prisma.route.findMany({ where: { orgId: org.id, active: true }, include: { stops: { orderBy: { position: "asc" } } }, orderBy: { name: "asc" } });
+  const routes = await prisma.route.findMany({
+    where: { orgId: org.id, active: true },
+    include: { stops: { orderBy: { position: "asc" } }, schedules: { where: { active: true }, select: { departTime: true, price: true } } },
+    orderBy: { name: "asc" },
+  });
   return {
-    name: org.name, phone: org.phone, address: org.address, maxAheadDays: MAX_AHEAD_DAYS,
-    routes: routes.map((r) => ({ id: r.id, name: r.name, durationMinutes: r.durationMinutes, stops: r.stops.map((s) => ({ id: s.id, name: s.name, offsetMinutes: s.offsetMinutes })) })),
+    name: org.name, phone: org.phone, address: org.address, maxAheadDays: MAX_AHEAD_DAYS, holdMinutes: org.holdMinutes,
+    routes: routes.map((r) => ({
+      id: r.id, name: r.name, durationMinutes: r.durationMinutes,
+      stops: r.stops.map((s) => ({ id: s.id, name: s.name, offsetMinutes: s.offsetMinutes })),
+      departTimes: [...new Set(r.schedules.map((s) => s.departTime))].sort(),
+      fromPrice: r.schedules.length ? Math.min(...r.schedules.map((s) => s.price)) : null,
+    })),
   };
 }
 
