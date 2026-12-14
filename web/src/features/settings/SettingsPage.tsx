@@ -1,14 +1,19 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { fmtDateTime } from "../../lib/format";
-import { ErrorBox, Field, PageTitle, Segmented, Spinner } from "../../components/ui";
+import { shrinkImage, uploadImage } from "../../lib/image";
+import { Icon } from "../../components/Icon";
+import { ErrorBox, Field, PageTitle, Segmented, Spinner, useToast } from "../../components/ui";
 import { useSave } from "../fleet/hooks";
 
 type Settings = {
   name: string; phone: string | null; address: string | null; holdMinutes: number; publicSlug: string;
   bankBin: string | null; bankAccount: string | null; bankAccountName: string | null; banks: { bin: string; name: string }[];
+  photos: Photo[];
 };
+type Photo = { id: number; url: string; width: number; height: number };
+const MAX_PHOTOS = 8;
 
 /** /settings: thông tin nhà xe, đặt vé online, tài khoản nhận chuyển khoản; nhật ký thao tác. */
 export function SettingsPage() {
@@ -25,7 +30,12 @@ function Info() {
   const q = useQuery({ queryKey: ["settings"], queryFn: () => api.get<Settings>("/admin/settings") });
   if (q.isPending) return <Spinner full />;
   if (!q.data) return <ErrorBox error={q.error} />;
-  return <InfoForm s={q.data} />;
+  return (
+    <div className="max-w-4xl space-y-4">
+      <InfoForm s={q.data} />
+      <Photos s={q.data} />
+    </div>
+  );
 }
 
 function InfoForm({ s }: { s: Settings }) {
@@ -34,7 +44,7 @@ function InfoForm({ s }: { s: Settings }) {
   const save = useSave(() => api.put("/admin/settings", { ...f, phone: f.phone || null, address: f.address || null, bankBin: f.bankBin || null, bankAccountName: f.bankAccountName || null }), ["settings", "me"]);
   const link = `${window.location.origin}/book/${s.publicSlug}`;
   return (
-    <form className="grid max-w-4xl items-start gap-4 lg:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(undefined); }}>
+    <form className="grid items-start gap-4 lg:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(undefined); }}>
       <section className="card space-y-3 p-4">
         <h2 className="font-semibold text-slate-900">Nhà xe</h2>
         <Field label="Tên nhà xe"><input className="input" value={f.name} onChange={(e) => set({ name: e.target.value })} required /></Field>
@@ -65,6 +75,75 @@ function InfoForm({ s }: { s: Settings }) {
       </section>
       <div className="lg:col-span-2"><button className="btn-primary" disabled={save.isPending}>{save.isPending ? "Đang lưu…" : "Lưu cài đặt"}</button></div>
     </form>
+  );
+}
+
+/** Ảnh xe thật của nhà xe: ảnh bìa ở đầu trang đặt vé, các ảnh còn lại ở mục "Đội xe". */
+function Photos({ s }: { s: Settings }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(0);
+  const done = (d: Settings) => {
+    qc.setQueryData(["settings"], d);
+    qc.invalidateQueries({ queryKey: ["pub"] });
+  };
+  const act = useMutation({
+    mutationFn: ({ id, op }: { id: number; op: "cover" | "del" }) =>
+      op === "del" ? api.del<Settings>(`/admin/settings/photos/${id}`) : api.post<Settings>(`/admin/settings/photos/${id}/cover`),
+    onSuccess: (d, v) => { done(d); toast(v.op === "del" ? "Đã xóa ảnh" : "Đã đặt làm ảnh bìa"); },
+    onError: (e: Error) => toast(e.message, "error"),
+  });
+  const add = async (files: File[]) => {
+    const room = MAX_PHOTOS - s.photos.length;
+    if (files.length > room) toast(`Chỉ thêm được ${room} ảnh nữa (tối đa ${MAX_PHOTOS})`, "error");
+    const list = files.slice(0, Math.max(0, room));
+    setBusy(list.length);
+    for (const f of list) {
+      try {
+        done(await uploadImage<Settings>("/admin/settings/photos", await shrinkImage(f)));
+      } catch (e) {
+        toast(`${f.name}: ${(e as Error).message}`, "error");
+      }
+      setBusy((n) => n - 1);
+    }
+  };
+  return (
+    <section className="card space-y-3 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="font-semibold text-slate-900">Ảnh xe trên trang đặt vé</h2>
+          <p className="text-xs text-slate-500">Ảnh đầu tiên là ảnh bìa ở đầu trang. Nên chụp ngang, thấy rõ thân xe và tên nhà xe, ban ngày. Ảnh được thu nhỏ trước khi tải lên.</p>
+        </div>
+        <button type="button" className="btn-ghost" disabled={!!busy || s.photos.length >= MAX_PHOTOS} onClick={() => input.current?.click()}>
+          <Icon name="plus" />{busy ? `Đang tải ${busy} ảnh…` : "Thêm ảnh"}
+        </button>
+        <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden
+          onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) void add(f); }} />
+      </div>
+      {s.photos.length ? (
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {s.photos.map((p, i) => (
+            <li key={p.id} className="overflow-hidden rounded-xl border border-slate-200">
+              <div className="relative aspect-video bg-slate-100">
+                <img src={p.url} alt={i ? `Ảnh xe ${i + 1}` : "Ảnh bìa"} className="size-full object-cover" loading="lazy" />
+                {!i && <span className="absolute top-2 left-2 rounded-full bg-brand-500 px-2 py-0.5 text-xs font-semibold text-white">Ảnh bìa</span>}
+              </div>
+              <div className="flex items-center justify-between gap-1 p-1.5">
+                {i ? <button type="button" className="btn-ghost h-8 px-2 text-xs" disabled={act.isPending} onClick={() => act.mutate({ id: p.id, op: "cover" })}>Làm ảnh bìa</button> : <span className="px-2 text-xs text-slate-500">{p.width}×{p.height}</span>}
+                <button type="button" className="btn-ghost h-8 px-2 text-xs" aria-label={`Xóa ảnh ${i + 1}`} disabled={act.isPending}
+                  onClick={() => window.confirm("Xóa ảnh này khỏi trang đặt vé?") && act.mutate({ id: p.id, op: "del" })}><Icon name="trash" className="size-4" /></button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <button type="button" onClick={() => input.current?.click()} disabled={!!busy}
+          className="flex w-full flex-col items-center gap-1 rounded-xl border-2 border-dashed border-slate-200 px-4 py-8 text-sm text-slate-500 hover:border-brand-300 hover:text-brand-600">
+          <Icon name="image" className="size-8" />Chưa có ảnh. Thêm ảnh xe thật để trang đặt vé hiện ảnh xe của nhà xe.
+        </button>
+      )}
+    </section>
   );
 }
 

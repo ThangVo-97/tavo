@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { homeOf, officePhone, type Perm } from "../lib/api";
-import { useMe } from "../lib/session";
+import { useMe, useNarrow } from "../lib/session";
 import { Shell } from "../components/Shell";
 import { Empty, ErrorBox, Spinner } from "../components/ui";
 import { LoginPage } from "../features/auth/LoginPage";
@@ -22,14 +22,18 @@ import { DispatchPage } from "../features/trips/DispatchPage";
 import { ParcelsPage } from "../features/parcels/ParcelsPage";
 import { OfficeApp } from "../features/office/OfficeApp";
 
-/** Trang quản lý: phải đăng nhập và có vai trò quản lý; `perm` thì phải có quyền đó. */
-function Staff({ perm, home, children }: { perm?: Perm; home?: boolean; children: ReactNode }) {
+/**
+ * Trang quản lý: phải đăng nhập và có vai trò quản lý; `perm` thì phải có quyền đó.
+ * `phone`: trang này có bản trong app bán vé điện thoại (tổng quan, bán vé): văn phòng trên màn hẹp tự chuyển sang /m.
+ */
+function Staff({ perm, phone, children }: { perm?: Perm; phone?: boolean; children: ReactNode }) {
   const me = useMe();
+  const narrow = useNarrow();
   if (me.isPending) return <Spinner full />;
   if (me.error) return <div className="p-4"><ErrorBox error={me.error} /></div>;
   if (!me.data) return <Navigate to="/login" replace />;
   if (!me.data.staff) return <Navigate to={homeOf(me.data)} replace />;
-  if (home && officePhone(me.data)) return <Navigate to="/m" replace />;
+  if (phone && officePhone(me.data, narrow)) return <Navigate to="/m" replace />;
   return <Shell>{perm && !me.data.perms.includes(perm) ? <Empty icon="alert">Bạn chưa có quyền xem trang này. Nhờ chủ nhà xe cấp thêm.</Empty> : children}</Shell>;
 }
 
@@ -41,12 +45,14 @@ function Crew({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-/** App bán vé trên điện thoại cho văn phòng: cần quyền bán vé, không có khung menu bên. */
+/** App bán vé trên điện thoại cho văn phòng: cần quyền bán vé, không có khung menu bên. Màn rộng (xoay ngang, iPad, máy tính) thì sang trang bán vé đầy đủ. */
 function Office({ children }: { children: ReactNode }) {
   const me = useMe();
+  const narrow = useNarrow();
   if (me.isPending) return <Spinner full />;
   if (!me.data) return <Navigate to="/login" replace />;
   if (!me.data.perms.includes("tickets")) return <Navigate to={homeOf(me.data)} replace />;
+  if (!narrow) return <Navigate to="/tickets" replace />;
   return <>{children}</>;
 }
 
@@ -69,8 +75,8 @@ export function App() {
       <Route path="/driver/trips/:id" element={<Crew><DriverTrip /></Crew>} />
       <Route path="/ctv" element={<Partner><PartnerApp /></Partner>} />
       <Route path="/m" element={<Office><OfficeApp /></Office>} />
-      <Route path="/" element={<Staff home><DashboardPage /></Staff>} />
-      <Route path="/tickets" element={<Staff perm="tickets"><TicketsPage /></Staff>} />
+      <Route path="/" element={<Staff phone><DashboardPage /></Staff>} />
+      <Route path="/tickets" element={<Staff perm="tickets" phone><TicketsPage /></Staff>} />
       <Route path="/dispatch" element={<Staff><DispatchPage /></Staff>} />
       <Route path="/parcels" element={<Staff perm="tickets"><ParcelsPage /></Staff>} />
       <Route path="/routes" element={<Staff><RoutesPage /></Staff>} />

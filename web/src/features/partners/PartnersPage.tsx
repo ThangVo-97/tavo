@@ -33,7 +33,27 @@ export function PartnersPage() {
             <Stat icon="partner" label="Đang hợp tác" value={<CountUp value={list.filter((p) => p.active).length} />} hint={`${list.filter((p) => p.account?.active).length} người tự đặt vé`} />
           </div>
           {list.length === 0 ? <Empty icon="partner">Chưa có cộng tác viên. Thêm khách sạn, đại lý, người quen bán vé giúp nhà xe.</Empty> : (
-            <div className="card animate-fade-up overflow-x-auto">
+            <>
+            {/* điện thoại: mỗi CTV một thẻ, nổi bật số còn nợ */}
+            <ul className="space-y-2 md:hidden">
+              {list.map((p) => (
+                <li key={p.id}>
+                  <button type="button" onClick={() => setOpen(p.id)} className={`card pressable flex w-full items-center gap-3 p-3.5 text-left text-sm ${p.active ? "" : "opacity-50"}`}>
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-50 font-semibold text-brand-700">{p.name[0]}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-semibold text-slate-900">{p.name}{!p.active && <span className="badge ml-2 bg-slate-100 text-slate-600">Ngừng</span>}</div>
+                      <div className="text-xs text-slate-500"><span className="tabular-nums">{p.seats}</span> vé · {money(p.commission)}/vé{p.account?.active && <span className="text-ok-700"> · tự đặt vé</span>}</div>
+                      {p.pending > 0 && <div className="text-xs text-slate-500">+{money(p.pending)} chờ khách trả</div>}
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="text-xs text-slate-500">còn nợ</div>
+                      <div className={`font-semibold tabular-nums ${p.owed > 0 ? "text-accent-800" : "text-slate-400"}`}>{money(p.owed)}</div>
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="card hidden animate-fade-up overflow-x-auto md:block">
               <table className="w-full min-w-[46rem] text-sm">
                 <thead><tr>
                   <th className="th">Cộng tác viên</th><th className="th text-right">Hoa hồng / vé</th><th className="th text-right">Vé</th>
@@ -61,6 +81,7 @@ export function PartnersPage() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       )}

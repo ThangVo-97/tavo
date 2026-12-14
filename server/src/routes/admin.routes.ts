@@ -1,4 +1,4 @@
-import { Router, type Request } from "express";
+import express, { Router, type Request } from "express";
 import { z } from "zod";
 import { requirePerm } from "../middleware/auth.js";
 import { dateSchema, vnDate } from "../lib/time.js";
@@ -106,4 +106,11 @@ adminRouter.get("/report", requirePerm("finance"), async (req, res) => res.json(
 // ---------- cài đặt ----------
 adminRouter.get("/settings", requirePerm("settings"), async (req, res) => res.json(await settings.get(org(req))));
 adminRouter.put("/settings", requirePerm("settings"), async (req, res) => res.json(await settings.update(req.user!, settings.orgInput.parse(req.body))));
+// ảnh gửi thẳng dạng nhị phân (máy khách đã thu nhỏ); loại ảnh kiểm tra lại từ nội dung file
+const photoBody = express.raw({ type: () => true, limit: settings.MAX_PHOTO_BYTES + 1 });
+adminRouter.post("/settings/photos", requirePerm("settings"), photoBody, async (req, res) => {
+  res.status(201).json(await settings.addPhoto(req.user!, Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)));
+});
+adminRouter.post("/settings/photos/:id/cover", requirePerm("settings"), async (req, res) => res.json(await settings.coverPhoto(req.user!, id(req))));
+adminRouter.delete("/settings/photos/:id", requirePerm("settings"), async (req, res) => res.json(await settings.removePhoto(req.user!, id(req))));
 adminRouter.get("/logs", requirePerm("settings"), async (req, res) => res.json(await settings.logs(org(req))));

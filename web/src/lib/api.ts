@@ -36,10 +36,12 @@ export type Me = { id: number; name: string; phone: string; roles: Role[]; roleL
 /** Trang đầu của từng loại tài khoản. */
 export const homeOf = (me: Me) => (me.staff ? (officePhone(me) ? "/m" : "/") : me.crew ? "/driver" : me.partner ? "/ctv" : "/login");
 
-/** Văn phòng, phòng vé (không phải chủ xe) dùng điện thoại: vào thẳng app bán vé trên điện thoại /m, trừ khi đã chọn dùng bản đầy đủ. iPad (từ 768px) dùng bản đầy đủ. */
-export const officePhone = (me: Me) =>
-  me.perms.includes("tickets") && !me.roles.includes("OWNER") && typeof window !== "undefined" &&
-  window.matchMedia("(max-width: 767px)").matches && localStorage.getItem(VIEW_KEY) !== "full";
-/** Người dùng chọn bản điện thoại hay bản đầy đủ (nhớ trên máy này). */
-export const VIEW_KEY = "tavo.view";
-export const chooseView = (v: "phone" | "full") => localStorage.setItem(VIEW_KEY, v);
+/** Màn hình hẹp kiểu điện thoại dọc (dưới 768px). Điện thoại xoay ngang, iPad là màn rộng. */
+export const PHONE_QUERY = "(max-width: 767px)";
+export const isNarrow = () => typeof window !== "undefined" && window.matchMedia(PHONE_QUERY).matches;
+
+/**
+ * Văn phòng, phòng vé (không phải chủ xe) trên màn hẹp dùng app bán vé điện thoại /m; màn rộng dùng bản đầy đủ.
+ * Tự đổi theo bề rộng màn hình (xoay máy, kéo cửa sổ), không có nút chọn.
+ */
+export const officePhone = (me: Me, narrow = isNarrow()) => me.perms.includes("tickets") && !me.roles.includes("OWNER") && narrow;

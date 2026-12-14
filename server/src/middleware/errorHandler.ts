@@ -14,6 +14,10 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     if (err.code === "P2025") return res.status(404).json({ error: "Không tìm thấy dữ liệu" });
     if (err.code === "P2002") return res.status(409).json({ error: "Dữ liệu bị trùng" });
   }
+  // lỗi đọc body của express (body-parser): quá lớn, JSON hỏng
+  const body = err as { type?: string; status?: number };
+  if (body.type === "entity.too.large") return res.status(413).json({ error: "Dữ liệu gửi lên quá lớn" });
+  if (typeof body.type === "string" && body.status && body.status >= 400 && body.status < 500) return res.status(body.status).json({ error: "Dữ liệu gửi lên không đọc được" });
   console.error(err);
   res.status(500).json({ error: "Lỗi máy chủ" });
 }

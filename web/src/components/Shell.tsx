@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
-import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { chooseView, type Perm } from "../lib/api";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import type { Perm } from "../lib/api";
 import { useCan, useLogout, useMe } from "../lib/session";
 import { Icon, type IconName } from "./Icon";
 import { pageReady, pageTransition, pageTransitionRunning } from "../lib/viewTransition";
@@ -38,13 +38,13 @@ const isOn = (path: string, to: string) => (to === "/" ? path === "/" : path ===
 
 const sameLink = (l: string) => l;
 
-/** Bề rộng menu điện thoại (w-72); trang trượt sang phải gần bằng chừng này khi mở menu. */
-const MENU_W = 288;
+/** Bề rộng menu điện thoại (w-64). */
+const MENU_W = 256;
 
 /**
  * Khung trang quản lý. Máy tính: menu cố định bên trái, chuyển trang có hiệu ứng mờ chéo. iPad dọc (768–1023px): thanh menu hẹp chỉ biểu tượng và tên ngắn.
- * Điện thoại: menu nằm dưới trang, kiểu iOS: mở menu thì trang trượt sang phải, thu nhỏ, bo góc, tối đi; chạm trang, vuốt sang trái
- * hoặc Esc để đóng. Mọi chuyển động đọc biến CSS --menu (0 đóng … 1 mở): khi vuốt chỉ đổi biến này theo ngón tay, không qua React.
+ * Điện thoại: menu trượt ra từ trái đè lên trang (trang đứng yên, phủ mờ nhẹ); chạm chỗ trống, vuốt sang trái
+ * hoặc Esc để đóng. Chuyển động đọc biến CSS --menu (0 đóng … 1 mở): khi vuốt chỉ đổi biến này theo ngón tay, không qua React.
  * Mục đang chọn được đánh dấu bằng bong bóng kính trượt như giọt nước.
  */
 export function Shell({ children }: { children: ReactNode }) {
@@ -54,10 +54,7 @@ export function Shell({ children }: { children: ReactNode }) {
   useOpenFromPush(sameLink);
   const [open, setOpen] = useState(false);
   const [opens, setOpens] = useState(0); // đếm lần mở: các mục menu trượt vào lại mỗi lần mở
-  // trang "đóng băng" (position: fixed) trong lúc menu mở để thu nhỏ đúng khung màn hình; nhớ chỗ đang cuộn để trả lại
-  const [frozen, setFrozen] = useState<{ y: number; path: string } | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const restoreY = useRef<number | null>(null);
   const loc = useLocation();
   const [lastPath, setLastPath] = useState(loc.pathname);
   if (lastPath !== loc.pathname) {
@@ -65,11 +62,14 @@ export function Shell({ children }: { children: ReactNode }) {
     setOpen(false);
   }
   useLayoutEffect(() => pageReady(), [loc.pathname]);
-  useLayoutEffect(() => {
-    if (frozen || restoreY.current === null) return;
-    window.scrollTo(0, restoreY.current);
-    restoreY.current = null;
-  }, [frozen]);
+  // menu mở: trang phía sau không cuộn theo ngón tay
+  useEffect(() => {
+    if (!open) return;
+    const html = document.documentElement;
+    const old = html.style.overflow;
+    html.style.overflow = "hidden";
+    return () => { html.style.overflow = old; };
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -84,25 +84,12 @@ export function Shell({ children }: { children: ReactNode }) {
     mq.addEventListener("change", k);
     return () => mq.removeEventListener("change", k);
   }, [open]);
-  // đóng xong thì trả trang về cuộn bình thường (dự phòng khi transitionend không tới)
-  useEffect(() => {
-    if (open || !frozen) return;
-    const id = setTimeout(unfreeze, 800);
-    return () => clearTimeout(id);
-  });
-
   const openMenu = () => {
-    setFrozen((f) => f ?? { y: window.scrollY, path: loc.pathname });
     setOpens((n) => n + 1);
     setOpen(true);
   };
-  function unfreeze() {
-    if (!frozen) return;
-    restoreY.current = frozen.path === loc.pathname ? frozen.y : 0; // sang trang khác thì về đầu trang
-    setFrozen(null);
-  }
 
-  // vuốt sang trái để đóng: trang và menu bám theo ngón tay, thả ra thì đóng nếu đã kéo quá 1/3 hoặc vuốt nhanh
+  // vuốt sang trái để đóng: menu bám theo ngón tay, thả ra thì đóng nếu đã kéo quá 1/3 hoặc vuốt nhanh
   const drag = useRef<{ x: number; t: number; p: number; moved: boolean } | null>(null);
   const justDragged = useRef(false);
   const setMenu = (p: number) => root.current?.style.setProperty("--menu", String(p));
@@ -153,7 +140,6 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </div>
       <Bell row className="mt-2" />
-      {can("tickets") && <Link to="/m" onClick={() => chooseView("phone")} className="pressable mt-2 flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm on-dark-muted hover:bg-white/10 hover:text-white md:hidden"><Icon name="phone" />Bản điện thoại</Link>}
       <button type="button" onClick={() => logout.mutate()} className="pressable mt-1 flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm on-dark-muted hover:bg-white/10 hover:text-white"><Icon name="logout" />Đăng xuất</button>
     </div>
   );
@@ -166,11 +152,6 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="relative">{user}</div>
     </>
   );
-  const page: CSSProperties | undefined = frozen ? {
-    position: "fixed", inset: 0, overflow: "hidden", transformOrigin: "0 50%",
-    transform: `translateX(calc(var(--menu) * ${MENU_W - 24}px)) scale(calc(1 - var(--menu) * 0.14))`,
-    borderRadius: "calc(var(--menu) * 28px)",
-  } : undefined;
   return (
     <div ref={root} className="min-h-dvh md:pl-20 lg:pl-64" style={{ "--menu": open ? 1 : 0 } as CSSProperties}>
       <aside className="brand-surface fixed inset-y-0 left-0 hidden w-64 flex-col overflow-hidden lg:flex">{side(<NavList items={items} vt />)}</aside>
@@ -186,32 +167,25 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      {/* điện thoại: nền tối và menu nằm dưới trang; trang trượt đi để lộ menu */}
-      <div className="brand-surface fixed inset-0 md:hidden" aria-hidden />
+      {/* điện thoại: menu trượt ra đè lên trang, phần trang còn lại phủ mờ nhẹ; chạm vào đó để đóng */}
+      <button type="button" aria-label="Đóng menu" tabIndex={open ? 0 : -1} className="menu-anim fixed inset-0 z-40 touch-pan-y bg-slate-950/40 md:hidden"
+        style={{ opacity: "var(--menu)", pointerEvents: open ? "auto" : "none" }} onClick={() => setOpen(false)} {...dragProps} />
       <div
-        className="menu-anim fixed inset-y-0 left-0 z-10 flex w-72 touch-pan-y flex-col overflow-hidden md:hidden"
-        style={{ transform: "translateX(calc((var(--menu) - 1) * 30%)) scale(calc(0.92 + var(--menu) * 0.08))", transformOrigin: "100% 50%", opacity: "var(--menu)" }}
+        className={`menu-anim brand-surface fixed inset-y-0 left-0 z-50 flex w-64 max-w-[80vw] touch-pan-y flex-col overflow-hidden md:hidden ${open ? "shadow-2xl" : ""}`}
+        style={{ transform: "translateX(calc((var(--menu) - 1) * 100%))" }}
         aria-hidden={!open} {...(open ? {} : { inert: "" })} {...dragProps}
       >
         {side(<NavList key={opens} items={items} cascade={open} onPick={() => setOpen(false)} />)}
       </div>
 
-      <div className="menu-anim relative z-20 min-h-dvh bg-slate-50 max-md:shadow-2xl" style={page} onTransitionEnd={(e) => { if (e.target === e.currentTarget && e.propertyName === "transform" && !open) unfreeze(); }}>
-        <header className="brand-surface sticky top-0 z-30 flex items-center justify-between px-4 py-2.5 shadow-lift md:hidden">
-          <Logo light sub={me.org.name} />
-          <div className="flex shrink-0 items-center gap-1">
+      <div className="relative min-h-dvh bg-slate-50">
+        {/* nút menu bên trái, cùng phía menu trượt ra */}
+        <header className="brand-surface sticky top-0 z-30 flex items-center gap-1 py-2.5 pr-3 pl-2 shadow-lift md:hidden">
+          <button type="button" className="pressable shrink-0 rounded-xl p-2.5 text-white hover:bg-white/10" onClick={openMenu} aria-label="Mở menu" aria-expanded={open}><Icon name="menu" /></button>
+          <div className="min-w-0 flex-1"><Logo light sub={me.org.name} /></div>
           <Bell />
-          <button type="button" className="pressable rounded-xl p-2 text-white hover:bg-white/10" onClick={openMenu} aria-label="Mở menu" aria-expanded={open}><Icon name="menu" /></button>
-          </div>
         </header>
-        <div style={frozen ? { transform: `translateY(${-frozen.y}px)` } : undefined}>
-          <PageMain key={loc.pathname}>{children}</PageMain>
-        </div>
-        {/* trang đang thu nhỏ: chạm để đóng menu, vuốt sang trái cũng đóng */}
-        {frozen && (
-          <button type="button" aria-label="Đóng menu" tabIndex={open ? 0 : -1} className="menu-anim absolute inset-0 z-50 touch-pan-y bg-slate-950 md:hidden"
-            style={{ opacity: "calc(var(--menu) * 0.18)", pointerEvents: open ? "auto" : "none" }} onClick={() => setOpen(false)} {...dragProps} />
-        )}
+        <PageMain key={loc.pathname}>{children}</PageMain>
       </div>
     </div>
   );

@@ -1,6 +1,16 @@
+import { useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { api, ApiError, type Me, type Perm } from "./api";
+import { api, ApiError, isNarrow, PHONE_QUERY, type Me, type Perm } from "./api";
+
+/** Màn hình đang hẹp kiểu điện thoại dọc; đổi ngay khi xoay máy hay kéo cửa sổ. */
+export function useNarrow() {
+  return useSyncExternalStore((cb) => {
+    const mq = window.matchMedia(PHONE_QUERY);
+    mq.addEventListener("change", cb);
+    return () => mq.removeEventListener("change", cb);
+  }, isNarrow, () => false);
+}
 import { dropPush } from "../features/notifications/hooks";
 
 export function useMe() {

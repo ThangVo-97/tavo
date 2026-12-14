@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { login, noOverflow, tomorrow } from "./helpers";
+import { login, noOverflow, testPng, tomorrow } from "./helpers";
 
 test("phòng vé bán 2 vé thu tiền mặt, hủy 1 ghế hoàn tiền", async ({ page }) => {
+  // bản bán vé đầy đủ (màn rộng); điện thoại dọc tự vào app /m, có test riêng bên dưới
+  await page.setViewportSize({ width: 1280, height: 800 });
   await login(page, "0900000003");
   await page.goto(`/tickets?date=${tomorrow()}`);
   // chuyến 07:30 Phú Yên – Sài Gòn ngày mai
@@ -54,12 +56,15 @@ test("khách đặt online, xem vé có VietQR; phòng vé tìm mã và xác nh�
   await page.goto("/book/thao-chi");
   await page.getByLabel("Tuyến").selectOption({ label: "Phú Yên – Sài Gòn" });
   await page.getByLabel("Ngày đi").fill(tomorrow());
-  await page.getByRole("button", { name: /20:30/ }).click();
+  // chọn điểm đón ngay lúc tìm chuyến: giờ hiện là giờ xe tới điểm đón
+  await page.getByLabel("Điểm đón").selectOption({ label: "Đông Hòa" });
+  await page.getByRole("button", { name: /^21:05.*Đón tại Đông Hòa · xe xuất bến 20:30/ }).click();
   await page.locator('button[aria-label^="Ghế "]:not([disabled])').first().click();
   await page.getByRole("radio", { name: "Chị" }).check();
   await page.getByLabel("Họ tên").fill("Khách Online E2E");
   await page.getByLabel("Số điện thoại").fill("0977000111");
-  await page.getByLabel("Điểm đón").selectOption({ index: 1 });
+  await expect(page.getByLabel("Điểm đón")).toHaveValue(/\d+/); // mang sẵn từ bước tìm chuyến
+  await expect(page.getByLabel("Điểm đón").locator("option:checked")).toHaveText(/^Đông Hòa/);
   await noOverflow(page);
   await page.getByRole("button", { name: "Giữ chỗ" }).click();
   await expect(page).toHaveURL(/\/ticket\/\w{6}\?phone=0977000111/);
@@ -151,6 +156,11 @@ test("văn phòng trên điện thoại: vào thẳng app /m, giữ chỗ online
 
   await login(page, "0900000003");
   await expect(page).toHaveURL(/\/m$/);
+  // xoay ngang: tự sang bản đầy đủ (bán vé); xoay dọc lại: về app điện thoại
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(page).toHaveURL(/\/tickets$/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page).toHaveURL(/\/m$/);
   // chuông báo có khách giữ chỗ; bấm thông báo mở tab Giữ chỗ
   await page.getByRole("button", { name: /^Thông báo, \d+ chưa đọc/ }).click();
   await page.getByRole("dialog", { name: "Thông báo" }).getByRole("button", { name: /Anh Khách Giữ Chỗ M giữ 1 ghế/ }).click();
@@ -195,4 +205,31 @@ test("văn phòng trên điện thoại: vào thẳng app /m, giữ chỗ online
   const code = (await toast.textContent())!.match(/H\w+/)![0];
   await page.getByLabel("Tìm đơn hàng").fill(code.slice(-4));
   await expect(page.locator(".card", { hasText: code })).toContainText("Người nhận trả 70.000đ khi lấy hàng");
+});
+
+test("chủ xe tải ảnh xe lên, trang đặt vé hiện ảnh bìa và dải ảnh đội xe", async ({ page }) => {
+  await login(page, "0900000001");
+  await page.goto("/settings");
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: "xe-1.png", mimeType: "image/png", buffer: testPng(1600, 900) },
+    { name: "xe-2.png", mimeType: "image/png", buffer: testPng(1200, 800) },
+  ]);
+  await expect(page.getByAltText("Ảnh bìa")).toBeVisible();
+  await expect(page.getByAltText("Ảnh xe 2")).toBeVisible();
+  await noOverflow(page);
+
+  await page.goto("/book/thao-chi");
+  // điện thoại và máy tính đặt ảnh bìa ở hai chỗ khác nhau, chỉ một chỗ hiện
+  const cover = page.locator("img[alt^=\"Xe khách \"]:visible");
+  await expect(cover).toHaveAttribute("data-loaded", "");
+  // ảnh đã thu nhỏ, nén lại trên máy trước khi gửi
+  expect(await cover.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1600);
+  await expect(page.getByRole("list", { name: "Ảnh xe" }).getByRole("img")).toHaveCount(1);
+  await noOverflow(page);
+
+  // xóa ảnh để các lần chạy sau (và trang đặt vé ở test khác) như cũ
+  await page.goto("/settings");
+  page.on("dialog", (d) => d.accept());
+  for (const n of [2, 1]) await page.getByRole("button", { name: `Xóa ảnh ${n}` }).click();
+  await expect(page.getByText("Chưa có ảnh.")).toBeVisible();
 });

@@ -30,8 +30,9 @@ export function LayoutEditor({ layout, onClose }: { layout: Layout | null; onClo
   return (
     <Modal title={layout ? `Sửa sơ đồ ${layout.name}` : "Vẽ sơ đồ ghế"} onClose={onClose} wide>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(undefined, { onSuccess: onClose }); }}>
-        <div className="grid gap-3 sm:grid-cols-[1fr_6rem_6rem_6rem]">
-          <Field label="Tên sơ đồ"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Giường nằm 40 chỗ" required /></Field>
+        {/* điện thoại: tên một dòng, tầng / hàng / cột chung một dòng */}
+        <div className="grid grid-cols-3 gap-3 sm:grid-cols-[1fr_6rem_6rem_6rem]">
+          <div className="col-span-3 sm:col-span-1"><Field label="Tên sơ đồ"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Giường nằm 40 chỗ" required /></Field></div>
           <Field label="Số tầng"><select className="input" value={floors} onChange={(e) => setFloors(Number(e.target.value))}><option value={1}>1</option><option value={2}>2</option></select></Field>
           <Field label="Số hàng"><input className="input" inputMode="numeric" value={rows} onChange={(e) => setRows(num(e.target.value, 20))} /></Field>
           <Field label="Số cột"><input className="input" inputMode="numeric" value={cols} onChange={(e) => setCols(num(e.target.value, 6))} /></Field>

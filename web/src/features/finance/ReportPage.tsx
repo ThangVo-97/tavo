@@ -22,6 +22,7 @@ export function ReportPage() {
   const q = useQuery({ queryKey: ["report", from, to], queryFn: () => api.get<Report>(`/admin/report?from=${from}&to=${to}`) });
   const pick = (p: keyof typeof PRESETS | "custom") => { setPreset(p); if (p !== "custom") setRange(PRESETS[p]()); };
   const r = q.data;
+  const rows = !r ? [] : view === "route" ? r.byRoute.map((x) => ({ k: x.name, n: x.trips, ...x })) : view === "vehicle" ? r.byVehicle.map((x) => ({ k: x.plate, n: x.trips, ...x })) : r.trips.map((x) => ({ k: `${x.label}${x.plate ? ` · ${x.plate}` : ""}`, n: x.seats, ...x }));
   return (
     <div>
       <PageTitle title="Lãi lỗ" sub="Doanh thu là tiền vé đã thu trừ tiền hoàn, tính theo ngày chạy của chuyến."
@@ -46,11 +47,22 @@ export function ReportPage() {
                 <h2 className="font-semibold text-slate-900">Lãi lỗ theo</h2>
                 <Segmented value={view} onChange={setView} options={[{ value: "route", label: "Tuyến" }, { value: "vehicle", label: "Xe" }, { value: "trip", label: "Chuyến" }]} />
               </div>
-              <table className="mt-3 w-full min-w-[36rem] text-sm">
+              {/* điện thoại: mỗi dòng một khối, lãi nổi bật bên phải */}
+              <ul className="mt-3 divide-y divide-slate-100 border-t border-slate-100 md:hidden">
+                {rows.map((x, i) => (
+                  <li key={i} className="flex items-start justify-between gap-3 px-4 py-2.5 text-sm">
+                    <div className="min-w-0">
+                      <div className="font-medium text-slate-900">{x.k}</div>
+                      <div className="flex flex-wrap gap-x-1.5 text-xs text-slate-500 tabular-nums"><span>{x.n} {view === "trip" ? "ghế" : "chuyến"}</span><span>· thu {money(x.revenue)}</span><span>· chi {money(x.expenses + x.crewPay)}</span></div>
+                    </div>
+                    <div className={`shrink-0 font-semibold tabular-nums ${tone(x.profit)}`}>{money(x.profit)}</div>
+                  </li>
+                ))}
+              </ul>
+              <table className="mt-3 hidden w-full min-w-[36rem] text-sm md:table">
                 <thead><tr><th className="th">{view === "route" ? "Tuyến" : view === "vehicle" ? "Xe" : "Chuyến"}</th>{view !== "trip" && <th className="th text-right">Chuyến</th>}{view === "trip" && <th className="th text-right">Ghế</th>}<th className="th text-right">Doanh thu</th><th className="th text-right">Chi phí</th><th className="th text-right">Lãi</th></tr></thead>
                 <tbody>
-                  {(view === "route" ? r.byRoute.map((x) => ({ k: x.name, n: x.trips, ...x })) : view === "vehicle" ? r.byVehicle.map((x) => ({ k: x.plate, n: x.trips, ...x })) : r.trips.map((x) => ({ k: `${x.label}${x.plate ? ` · ${x.plate}` : ""}`, n: x.seats, ...x })))
-                    .map((x, i) => (
+                  {rows.map((x, i) => (
                       <tr key={i}>
                         <td className="td">{x.k}</td>
                         <td className="td text-right tabular-nums">{x.n}</td>

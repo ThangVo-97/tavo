@@ -15,7 +15,7 @@ npm run db:seed        # XÓA SẠCH database dev rồi tạo nhà xe mẫu
 npm run dev            # API :4100, web :5180
 ```
 
-Tài khoản mẫu (mật khẩu `123456`): chủ xe 0900000001, văn phòng 0900000003 và 0900000004, tài xế 0900000011…0900000016, phụ xe 0900000021 và 0900000022 (chưa có GPLX), cộng tác viên 0900000031. Trang giới thiệu, đặt vé của nhà xe (xe 3D ở đầu trang, lướt xuống có thanh "Đặt vé ngay" bám theo): http://localhost:5180/book/thao-chi
+Tài khoản mẫu (mật khẩu `123456`): chủ xe 0900000001, văn phòng 0900000003 và 0900000004, tài xế 0900000011…0900000016, phụ xe 0900000021 và 0900000022 (chưa có GPLX), cộng tác viên 0900000031. Trang giới thiệu, đặt vé của nhà xe (ảnh xe thật ở đầu trang, tải lên ở Cài đặt > Ảnh xe; lướt xuống có thanh "Đặt vé ngay" bám theo): http://localhost:5180/book/thao-chi. Dữ liệu mẫu không có ảnh xe.
 
 ## Kiểm tra
 
@@ -28,7 +28,7 @@ npm run test:e2e       # Playwright, database tavo_e2e, cổng 4300 / 5300
 
 ## Vai trò
 
-Mỗi người một vai trò. Tài xế, phụ xe không dùng máy tính nên chỉ có app tài xế trên điện thoại, không kiêm chủ nhà xe hay văn phòng. Tài xế và phụ xe chung một vai trò, lái hay phụ chọn ở từng chuyến (xếp người chưa có GPLX lái thì có cảnh báo). Văn phòng dùng điện thoại thì vào thẳng app bán vé `/m`, chuyển sang bản đầy đủ được. iPad dùng bản đầy đủ: iPad dọc có thanh menu hẹp bên trái, bán vé chia hai cột (danh sách chuyến, sơ đồ ghế). App tài xế trên iPad: danh sách chuyến xếp lưới; trong chuyến, iPad ngang chia cột trái (trạng thái, thao tác, chi phí) và cột phải (khách theo điểm đón, hai thẻ một hàng).
+Mỗi người một vai trò. Tài xế, phụ xe không dùng máy tính nên chỉ có app tài xế trên điện thoại, không kiêm chủ nhà xe hay văn phòng. Tài xế và phụ xe chung một vai trò, lái hay phụ chọn ở từng chuyến (xếp người chưa có GPLX lái thì có cảnh báo). Văn phòng dùng điện thoại dọc thì vào thẳng app bán vé `/m`; xoay ngang (hoặc iPad, máy tính) thì tự sang bản đầy đủ, xoay dọc lại thì về `/m`, không có nút chọn. iPad dùng bản đầy đủ: iPad dọc có thanh menu hẹp bên trái, bán vé chia hai cột (danh sách chuyến, sơ đồ ghế). App tài xế trên iPad: danh sách chuyến xếp lưới; trong chuyến, iPad ngang chia cột trái (trạng thái, thao tác, chi phí) và cột phải (khách theo điểm đón, hai thẻ một hàng).
 
 | Vai trò | Làm được |
 |---|---|

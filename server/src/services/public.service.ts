@@ -7,6 +7,7 @@ import { bookingInput, place } from "./bookings.service.js";
 import { seatsOf } from "./fleet.service.js";
 import { ensureTrips, MAX_AHEAD_DAYS, releaseExpiredHolds, tripLabel } from "./trips.service.js";
 import { notify, who } from "./notify.service.js";
+import { photos } from "./settings.service.js";
 
 /** Khách đặt online phải đặt trước giờ xuất bến ít nhất chừng này phút. */
 export const ONLINE_CUTOFF_MIN = 30;
@@ -18,7 +19,7 @@ async function orgOf(slug: string) {
   return org;
 }
 
-/** Trang giới thiệu, đặt vé của nhà xe: tên, liên hệ, tuyến đang chạy kèm giờ chạy cố định và giá thấp nhất. */
+/** Trang giới thiệu, đặt vé của nhà xe: tên, liên hệ, ảnh xe, tuyến đang chạy kèm giờ chạy cố định và giá thấp nhất. */
 export async function info(slug: string) {
   const org = await orgOf(slug);
   const routes = await prisma.route.findMany({
@@ -28,6 +29,7 @@ export async function info(slug: string) {
   });
   return {
     name: org.name, phone: org.phone, address: org.address, maxAheadDays: MAX_AHEAD_DAYS, holdMinutes: org.holdMinutes,
+    photos: await photos(org.id, org.publicSlug),
     routes: routes.map((r) => ({
       id: r.id, name: r.name, durationMinutes: r.durationMinutes,
       stops: r.stops.map((s) => ({ id: s.id, name: s.name, offsetMinutes: s.offsetMinutes })),
@@ -35,6 +37,14 @@ export async function info(slug: string) {
       fromPrice: r.schedules.length ? Math.min(...r.schedules.map((s) => s.price)) : null,
     })),
   };
+}
+
+/** Một ảnh xe của nhà xe (byte ảnh). */
+export async function photo(slug: string, id: number) {
+  const org = await orgOf(slug);
+  const p = Number.isInteger(id) ? await prisma.orgPhoto.findFirst({ where: { id, orgId: org.id }, select: { mime: true, data: true } }) : null;
+  if (!p) throw new HttpError(404, "Không tìm thấy ảnh");
+  return { mime: p.mime, data: Buffer.from(p.data) };
 }
 
 const onSale = (t: { status: string; departAt: Date }) =>

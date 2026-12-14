@@ -26,7 +26,30 @@ export function StaffPage() {
       <PageTitle title="Nhân viên" sub="Mỗi người đăng nhập bằng số điện thoại của mình. Tài xế, phụ xe dùng app tài xế trên điện thoại."
         actions={<button type="button" className="btn-primary" onClick={() => setEdit("new")}><Icon name="plus" />Thêm nhân viên</button>} />
       {q.isPending ? <Spinner full /> : !q.data ? <ErrorBox error={q.error} /> : (
-        <div className="card overflow-x-auto">
+        <>
+        {/* điện thoại: mỗi người một thẻ */}
+        <ul className="space-y-2 md:hidden">
+          {q.data.map((u) => {
+            const d = u.licenseExpiry ? daysUntil(u.licenseExpiry) : null;
+            return (
+              <li key={u.id}>
+                <button type="button" onClick={() => setEdit(u)} className={`card pressable block w-full p-3.5 text-left text-sm ${u.active ? "" : "opacity-50"}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900">{u.name}</div>
+                      <div className="text-slate-500">{u.roleLabel} · <span className="tabular-nums">{fmtPhone(u.phone)}</span></div>
+                    </div>
+                    {!u.active ? <span className="badge shrink-0 bg-slate-100 text-slate-600">Đã khóa</span> : u.tripPay ? <span className="shrink-0 text-right tabular-nums"><span className="block text-xs text-slate-500">mỗi chuyến</span>{money(u.tripPay)}</span> : null}
+                  </div>
+                  {u.roles.includes("DRIVER") && (
+                    <div className="mt-1.5 text-slate-600">GPLX {u.licenseClass ?? "--"} · <span className={d !== null && d < 0 ? "font-medium text-red-600" : d !== null && d <= 30 ? "font-medium text-accent-800" : ""}>hạn {fmtDate(u.licenseExpiry)}</span></div>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="card hidden overflow-x-auto md:block">
           <table className="w-full min-w-[44rem] text-sm">
             <thead><tr><th className="th">Họ tên</th><th className="th">Vai trò</th><th className="th">Số điện thoại</th><th className="th">GPLX</th><th className="th text-right">Công mỗi chuyến</th></tr></thead>
             <tbody>
@@ -45,6 +68,7 @@ export function StaffPage() {
             </tbody>
           </table>
         </div>
+        </>
       )}
       {edit && <StaffModal u={edit === "new" ? null : edit} onClose={() => setEdit(null)} />}
     </div>

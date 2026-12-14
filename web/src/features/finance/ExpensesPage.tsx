@@ -35,7 +35,23 @@ export function ExpensesPage() {
       {q.isPending ? <Spinner full /> : !q.data ? <ErrorBox error={q.error} /> : q.data.length === 0 ? <Empty icon="wallet">Chưa có khoản chi nào trong tháng này.</Empty> : (
         <div className="card overflow-x-auto">
           <div className="px-4 py-3 text-sm text-slate-600">{q.data.length} khoản · tổng <b className="tabular-nums text-slate-900">{money(total)}</b></div>
-          <table className="w-full min-w-[44rem] text-sm">
+          {/* điện thoại: mỗi khoản một dòng gọn */}
+          <ul className="divide-y divide-slate-100 border-t border-slate-100 md:hidden">
+            {q.data.map((e) => (
+              <li key={e.id}>
+                <button type="button" onClick={() => setEdit(e)} className="flex w-full items-start gap-3 px-4 py-3 text-left text-sm hover:bg-slate-50">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium text-slate-900">{CATEGORY_LABEL[e.category]}{e.plate && <span className="font-normal text-slate-500"> · {e.plate}</span>}</div>
+                    {e.trip && <div className="text-xs text-slate-500">{e.trip}</div>}
+                    {e.note && <div className="text-slate-600">{e.note}</div>}
+                    <div className="text-xs text-slate-400"><span className="tabular-nums">{fmtDate(e.date)}</span>{e.createdBy && ` · ${e.createdBy}`}</div>
+                  </div>
+                  <div className="shrink-0 font-semibold tabular-nums text-slate-900">{money(e.amount)}</div>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <table className="hidden w-full min-w-[44rem] text-sm md:table">
             <thead><tr><th className="th">Ngày</th><th className="th">Loại</th><th className="th">Xe / chuyến</th><th className="th">Ghi chú</th><th className="th">Người ghi</th><th className="th text-right">Số tiền</th></tr></thead>
             <tbody>
               {q.data.map((e) => (

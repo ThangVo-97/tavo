@@ -1,5 +1,6 @@
 export type PublicRoute = { id: number; name: string; durationMinutes: number; stops: { id: number; name: string; offsetMinutes: number }[]; departTimes: string[]; fromPrice: number | null };
-export type OrgInfo = { name: string; phone: string | null; address: string | null; maxAheadDays: number; holdMinutes: number; routes: PublicRoute[] };
+export type PublicPhoto = { id: number; url: string; width: number; height: number };
+export type OrgInfo = { name: string; phone: string | null; address: string | null; maxAheadDays: number; holdMinutes: number; photos: PublicPhoto[]; routes: PublicRoute[] };
 export type PublicTrip = { id: number; departTime: string; arriveTime: string; arriveDate: string; price: number; layout: string; free: number };
 export type PublicSeats = {
   trip: { id: number; route: string; date: string; departTime: string; price: number; holdMinutes: number };

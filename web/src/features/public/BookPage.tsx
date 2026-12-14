@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../../lib/api";
@@ -7,11 +7,8 @@ import { NameField } from "../../components/NameField";
 import { Icon, type IconName } from "../../components/Icon";
 import { SeatMap, type SeatCell } from "../../components/SeatMap";
 import { Empty, ErrorBox, Field, Spinner } from "../../components/ui";
-import type { OrgInfo, PublicRoute, PublicSeats, PublicTicket, PublicTrip } from "./types";
+import type { OrgInfo, PublicPhoto, PublicRoute, PublicSeats, PublicTicket, PublicTrip } from "./types";
 import { PhoneInput } from "../../components/PhoneInput";
-
-/** Cảnh 3D tải riêng: chỉ trang này cần three.js. */
-const BusScene = lazy(() => import("./BusScene"));
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const scrollToId = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
@@ -23,7 +20,7 @@ const ends = (name: string) => {
 
 /**
  * /book/:slug: trang giới thiệu nhà xe kiêm đặt vé.
- * Đầu trang là xe 3D chạy trên đường; lướt xuống có thanh "Đặt vé" bám theo để đặt ngay lúc nào cũng được.
+ * Đầu trang là ảnh xe thật của nhà xe (tải lên ở Cài đặt), có chiều sâu khi cuộn, rê chuột; lướt xuống có thanh "Đặt vé" bám theo để đặt ngay lúc nào cũng được.
  * Đặt vé: chọn tuyến, ngày → chuyến → ghế → điền tên, SĐT → giữ chỗ, xem vé.
  */
 export function BookPage() {
@@ -32,6 +29,9 @@ export function BookPage() {
   const [routeId, setRouteId] = useState<number | null>(null);
   const [date, setDate] = useState(today());
   const [tripId, setTripId] = useState<number | null>(null);
+  // điểm đón, điểm trả khách chọn ngay lúc tìm chuyến ("" = bến đầu / bến cuối); đổi tuyến thì chọn lại
+  const [pickupId, setPickupId] = useState<number | "">("");
+  const [dropoffId, setDropoffId] = useState<number | "">("");
   const hero = useRef<HTMLElement>(null);
   const booking = useRef<HTMLElement>(null);
   const dock = useDock(hero, booking, !!org.data);
@@ -45,8 +45,13 @@ export function BookPage() {
   const o = org.data;
   const route = o.routes.find((r) => r.id === (routeId ?? o.routes[0]?.id));
   /** Bấm đặt vé ở bất cứ đâu: chọn tuyến (nếu có), về bước chọn chuyến, cuộn tới khung đặt vé. */
+  const chooseRoute = (id: number) => {
+    setRouteId(id);
+    setPickupId("");
+    setDropoffId("");
+  };
   const book = (id?: number) => {
-    if (id) setRouteId(id);
+    if (id && id !== route?.id) chooseRoute(id);
     setTripId(null);
     requestAnimationFrame(() => scrollToId("dat-ve"));
   };
@@ -60,24 +65,29 @@ export function BookPage() {
       <Hero o={o} sectionRef={hero} onBook={book} />
       <Stats o={o} />
       <RoutesSection o={o} onBook={book} />
+      <Fleet o={o} />
       <Steps holdMinutes={o.holdMinutes} />
       <section id="dat-ve" ref={booking} className="scroll-mt-16 px-4 py-14 sm:py-20" aria-labelledby="dat-ve-title">
         <div className="mx-auto max-w-2xl space-y-4">
           <SectionHead id="dat-ve-title" still eyebrow="Đặt vé online" title="Chọn chuyến, chọn chỗ, giữ chỗ" sub={`Nhà xe giữ chỗ ${o.holdMinutes} phút, chưa cần trả tiền.`} />
-          {tripId ? <SeatStep slug={slug} tripId={tripId} onBack={() => pickTrip(null)} /> : (
+          {tripId ? <SeatStep slug={slug} tripId={tripId} initialPickup={pickupId} initialDropoff={dropoffId} onBack={() => pickTrip(null)} /> : (
             <>
-              <div className="card grid gap-3 p-4 shadow-lift sm:grid-cols-[1fr_auto]">
+              <div className="card grid gap-3 p-4 shadow-lift sm:grid-cols-2">
                 <Field label="Tuyến">
-                  <select className="input" value={route?.id ?? ""} onChange={(e) => setRouteId(Number(e.target.value))}>
+                  <select className="input" value={route?.id ?? ""} onChange={(e) => chooseRoute(Number(e.target.value))}>
                     {o.routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                   </select>
                 </Field>
                 <Field label="Ngày đi">
                   <input type="date" className="input" value={date} min={today()} max={addDays(today(), o.maxAheadDays)} onChange={(e) => e.target.value && setDate(e.target.value)} />
                 </Field>
+                {route && route.stops.length > 1 && (
+                  <StopPickers stops={route.stops} pickup={pickupId} dropoff={dropoffId}
+                    onPickup={(v) => { setPickupId(v); setDropoffId(""); }} onDropoff={setDropoffId} />
+                )}
                 <DayChips date={date} onChange={setDate} />
               </div>
-              {route ? <TripResults slug={slug} routeId={route.id} date={date} duration={route.durationMinutes} onPick={pickTrip} /> : <Empty icon="route">Nhà xe chưa mở bán tuyến nào.</Empty>}
+              {route ? <TripResults slug={slug} routeId={route.id} date={date} stops={route.stops} pickup={pickupId} dropoff={dropoffId} onPick={pickTrip} /> : <Empty icon="route">Nhà xe chưa mở bán tuyến nào.</Empty>}
             </>
           )}
         </div>
@@ -91,15 +101,12 @@ export function BookPage() {
 // ---------- đầu trang ----------
 
 function Hero({ o, sectionRef, onBook }: { o: OrgInfo; sectionRef: React.RefObject<HTMLElement>; onBook: (routeId?: number) => void }) {
-  const sign = o.routes[0]?.name ?? o.name;
+  const cover = o.photos[0];
   const places = [...new Set(o.routes.flatMap((r) => ends(r.name)))].filter(Boolean);
   return (
     <section ref={sectionRef} className="brand-surface relative isolate flex min-h-[100svh] flex-col overflow-hidden">
       <div className="brand-glow -top-24 -right-16 size-96" aria-hidden />
       <div className="accent-glow -bottom-32 -left-24 size-96" aria-hidden />
-      <Suspense fallback={null}>
-        <BusScene name={o.name} sign={sign} className="scene-mask absolute inset-x-0 top-[30%] bottom-[19%] -z-10 sm:top-[26%] lg:inset-y-0 lg:left-[28%]" />
-      </Suspense>
 
       <nav className="relative mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-5 pt-[max(1rem,env(safe-area-inset-top))]" aria-label="Nhà xe">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -117,20 +124,25 @@ function Hero({ o, sectionRef, onBook }: { o: OrgInfo; sectionRef: React.RefObje
       </nav>
 
       <div className="relative mx-auto flex w-full max-w-6xl flex-1 flex-col px-5 pt-8 pb-[max(1.25rem,env(safe-area-inset-bottom))] lg:justify-center lg:pt-0">
-        <div className="max-w-xl animate-fade-up">
+        {/* máy tính: cột chữ hẹp, chừa khoảng thở giữa chữ và khung ảnh bên phải */}
+        <div className="max-w-xl animate-fade-up lg:max-w-[46%] xl:max-w-[30rem]">
           <p className="glass-dark inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium on-dark-muted">
             <span className="size-1.5 animate-pulse-ring rounded-full bg-brand-400" />Đặt vé online · giữ chỗ {o.holdMinutes} phút
           </p>
-          <h1 className="mt-4 text-[2.6rem] leading-[1.05] font-black tracking-tight sm:text-6xl lg:text-7xl"><span className="text-shine">{o.name}</span></h1>
+          <h1 className="mt-4 text-[2.6rem] leading-[1.05] font-black tracking-tight sm:text-6xl xl:text-[4rem]"><span className="text-shine">{o.name}</span></h1>
           <p className="mt-3 max-w-md text-base on-dark-muted sm:text-lg">
             {places.length ? <>Xe khách tuyến cố định {places.slice(0, 4).join(" · ")}. </> : null}Chọn đúng chỗ bạn thích, giữ chỗ trong vài giây.
           </p>
         </div>
 
-        {/* điện thoại: chừa chỗ giữa cho xe 3D */}
-        <div className="min-h-[38svh] flex-1 lg:hidden" aria-hidden />
+        {/* sân khấu 3D: điện thoại nằm giữa tên nhà xe và ô đặt vé; máy tính nằm nửa phải */}
+        {cover ? (
+          <div className="relative flex min-h-[44svh] flex-1 items-center justify-center pt-8 pb-14 lg:absolute lg:inset-y-0 lg:right-5 lg:min-h-0 lg:w-[46%] lg:py-0 xl:w-[51%]">
+            <HeroStage o={o} photo={cover} sectionRef={sectionRef} />
+          </div>
+        ) : <div className="min-h-8 flex-1 lg:hidden" aria-hidden />}
 
-        <div className="glass-dark mt-4 max-w-xl animate-scale-in rounded-3xl p-3 [animation-delay:150ms] sm:p-4 lg:mt-8">
+        <div className="glass-dark mt-4 max-w-xl animate-scale-in lg:max-w-[46%] xl:max-w-[30rem] rounded-3xl p-3 [animation-delay:150ms] sm:p-4 lg:mt-8">
           <div className="px-1 pb-2 text-sm on-dark-muted">Bạn đi tuyến nào?</div>
           <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none]">
             {o.routes.map((r) => (
@@ -146,12 +158,60 @@ function Hero({ o, sectionRef, onBook }: { o: OrgInfo; sectionRef: React.RefObje
           </button>
         </div>
 
-        <button type="button" onClick={() => scrollToId("tuyen")} className="mx-auto mt-5 hidden animate-float flex-col items-center gap-1 text-xs on-dark-faint lg:flex" aria-label="Lướt xuống xem lộ trình">
+        <button type="button" onClick={() => scrollToId("tuyen")} className={`mx-auto mt-5 hidden animate-float flex-col items-center gap-1 text-xs on-dark-faint ${cover ? "" : "lg:flex"}`} aria-label="Lướt xuống xem lộ trình">
           <span className="flex h-8 w-5 justify-center rounded-full border border-white/25 pt-1.5"><span className="h-2 w-0.5 rounded-full bg-white/60" /></span>
           Lướt xuống
         </button>
       </div>
     </section>
+  );
+}
+
+/**
+ * Sân khấu 3D: ảnh xe trong khung kính nghiêng,
+ * mặt đường chạy bên dưới, vệt sáng tốc độ vụt qua phía sau. Tự lia qua lại, ảnh từ từ phóng vào lùi ra; nghiêng theo chuột,
+ * lật dần ra sau khi cuộn. Hiệu ứng trong index.css (.stage*).
+ */
+function HeroStage({ o, photo, sectionRef }: { o: OrgInfo; photo: PublicPhoto; sectionRef: React.RefObject<HTMLElement> }) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    const el = wrap.current, sec = sectionRef.current;
+    if (!el || !sec || reducedMotion()) return;
+    let raf = 0;
+    const set = (k: string, v: number | string) => el.style.setProperty(k, typeof v === "number" ? v.toFixed(3) : v);
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => set("--sy", Math.min(1, Math.max(0, window.scrollY / sec.offsetHeight))));
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      set("--px", (e.clientX / window.innerWidth) * 2 - 1);
+      set("--py", (e.clientY / window.innerHeight) * 2 - 1);
+      const r = panel.current?.getBoundingClientRect();
+      if (r) { set("--gx", `${((e.clientX - r.left) / r.width) * 100}%`); set("--gy", `${((e.clientY - r.top) / r.height) * 100}%`); }
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    sec.addEventListener("pointermove", onMove);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("scroll", onScroll); sec.removeEventListener("pointermove", onMove); };
+  }, [sectionRef]);
+
+  return (
+    <div ref={wrap} className="stage-wrap w-[96%] max-w-[40rem] sm:w-[80%] lg:w-full">
+      <div className="stage">
+        <div className="stage-road" aria-hidden />
+        <div className="stage-streaks" aria-hidden>{[0, 1, 2, 3, 4].map((i) => <span key={i} />)}</div>
+        <div className="stage-glow" aria-hidden />
+        <div ref={panel} className="stage-panel aspect-[4/3]">
+          <img src={photo.url} alt={`Xe khách ${o.name}`} width={photo.width} height={photo.height} fetchPriority="high" decoding="async"
+            data-loaded={loaded ? "" : undefined} onLoad={() => setLoaded(true)} ref={(img) => { if (img?.complete && img.naturalWidth) setLoaded(true); }} />
+          <div className="stage-sheen" aria-hidden />
+          <div className="stage-glass" aria-hidden />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -285,6 +345,55 @@ function RouteCard({ r, onBook }: { r: PublicRoute; onBook: () => void }) {
   );
 }
 
+// ---------- đội xe ----------
+
+/** Ảnh xe thật (từ ảnh thứ hai, ảnh đầu đã làm ảnh bìa): dải ảnh vuốt ngang, ảnh lệch khỏi giữa xoay ra sau như lật trang. */
+function Fleet({ o }: { o: OrgInfo }) {
+  const list = useRef<HTMLUListElement>(null);
+  const photos = o.photos.slice(1);
+  useEffect(() => {
+    const ul = list.current;
+    if (!ul || reducedMotion()) return;
+    let raf = 0;
+    const update = () => {
+      const mid = ul.scrollLeft + ul.clientWidth / 2;
+      for (const li of ul.children as HTMLCollectionOf<HTMLElement>) {
+        const k = Math.max(-1, Math.min(1, (li.offsetLeft + li.offsetWidth / 2 - mid) / li.offsetWidth));
+        li.style.setProperty("--k", k.toFixed(3));
+        li.style.setProperty("--a", Math.abs(k).toFixed(3));
+      }
+    };
+    const onScroll = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(update); };
+    update();
+    ul.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => { cancelAnimationFrame(raf); ul.removeEventListener("scroll", onScroll); window.removeEventListener("resize", onScroll); };
+  }, [photos.length]);
+  if (!photos.length) return null;
+  return (
+    <section className="pb-14 sm:pb-20" aria-labelledby="doi-xe-title">
+      <div className="px-4"><SectionHead id="doi-xe-title" eyebrow="Đội xe" title={`Xe của ${o.name.replace(/^nhà xe\s+/i, "nhà xe ")}`} sub="Vuốt ngang để xem thêm ảnh xe." /></div>
+      <div className="relative">
+      <ul ref={list} className="coverflow reveal" aria-label="Ảnh xe">
+        {photos.map((p, i) => (
+          <li key={p.id}>
+            <img src={p.url} alt={`Xe ${o.name}, ảnh ${i + 2}`} width={p.width} height={p.height} loading="lazy" decoding="async"
+              className="aspect-[16/10] w-full rounded-3xl object-cover shadow-lift" />
+          </li>
+        ))}
+      </ul>
+      {/* chuột không vuốt ngang được: nút qua lại (điện thoại thì vuốt) */}
+      {photos.length > 1 && ([["left", -1, "Ảnh trước", "left-4 lg:left-[calc(50%-24rem)]"], ["right", 1, "Ảnh sau", "right-4 lg:right-[calc(50%-24rem)]"]] as const).map(([icon, dir, label, pos]) => (
+        <button key={icon} type="button" aria-label={label} onClick={() => list.current?.scrollBy({ left: dir * (list.current.firstElementChild as HTMLElement).offsetWidth, behavior: reducedMotion() ? "auto" : "smooth" })}
+          className={`pressable glass-light absolute top-1/2 hidden size-12 -translate-y-1/2 items-center justify-center rounded-full text-slate-800 sm:flex ${pos}`}>
+          <Icon name={icon} />
+        </button>
+      ))}
+      </div>
+    </section>
+  );
+}
+
 // ---------- 3 bước ----------
 
 function Steps({ holdMinutes }: { holdMinutes: number }) {
@@ -322,6 +431,33 @@ const dayChip = (d: string, i: number) => {
   const w = new Date(`${d}T00:00:00Z`).getUTCDay();
   return `${w === 0 ? "CN" : `T${w + 1}`}, ${d.slice(8, 10)}/${d.slice(5, 7)}`;
 };
+
+type Stop = PublicRoute["stops"][number];
+/** Điểm đón (bỏ bến cuối) và điểm trả (sau điểm đón; trống = bến cuối). */
+function StopPickers({ stops, pickup, dropoff, onPickup, onDropoff }: { stops: Stop[]; pickup: number | ""; dropoff: number | ""; onPickup: (v: number | "") => void; onDropoff: (v: number | "") => void }) {
+  const from = pickup ? stops.findIndex((s) => s.id === pickup) : 0;
+  return (
+    <>
+      <Field label="Điểm đón">
+        <select className="input" value={pickup} onChange={(e) => onPickup(e.target.value ? Number(e.target.value) : "")}>
+          {stops.slice(0, -1).map((s, i) => <option key={s.id} value={i ? s.id : ""}>{s.name}</option>)}
+        </select>
+      </Field>
+      <Field label="Điểm trả">
+        <select className="input" value={dropoff} onChange={(e) => onDropoff(e.target.value ? Number(e.target.value) : "")}>
+          {stops.slice(from + 1).map((s, i, arr) => <option key={s.id} value={i === arr.length - 1 ? "" : s.id}>{s.name}</option>)}
+        </select>
+      </Field>
+    </>
+  );
+}
+
+/** "07:30" + 95 phút → "09:05", kèm số ngày vượt qua nửa đêm. */
+function clockPlus(hhmm: string, min: number) {
+  const [h, m] = hhmm.split(":").map(Number);
+  const t = h * 60 + m + min;
+  return { time: `${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`, days: Math.floor(t / 1440) };
+}
 
 function DayChips({ date, onChange }: { date: string; onChange: (d: string) => void }) {
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(today(), i)), []);
@@ -456,20 +592,28 @@ function useTilt<T extends HTMLElement>() {
   };
 }
 
-function TripResults({ slug, routeId, date, duration, onPick }: { slug: string; routeId: number; date: string; duration: number; onPick: (id: number) => void }) {
+/** Chuyến trong ngày. Giờ hiện theo điểm đón, điểm trả khách đã chọn (giờ xuất bến cộng thời gian tới điểm đó). */
+function TripResults({ slug, routeId, date, stops, pickup, dropoff, onPick }: { slug: string; routeId: number; date: string; stops: Stop[]; pickup: number | ""; dropoff: number | ""; onPick: (id: number) => void }) {
   const q = useQuery({ queryKey: ["pubTrips", slug, routeId, date], queryFn: () => api.get<PublicTrip[]>(`/public/${slug}/trips?routeId=${routeId}&date=${date}`) });
   if (q.isPending) return <Spinner full />;
   if (!q.data) return <ErrorBox error={q.error} />;
   if (!q.data.length) return <Empty icon="bus">{fmtDay(date)} không còn chuyến nào bán online. Chọn ngày khác hoặc gọi nhà xe.</Empty>;
+  const a = stops.find((s) => s.id === pickup) ?? stops[0];
+  const b = stops.find((s) => s.id === dropoff) ?? stops[stops.length - 1];
+  const dayText = (n: number) => (n === 1 ? " hôm sau" : n > 1 ? ` +${n} ngày` : "");
   return (
     <ul className="stagger space-y-2">
-      <li className="text-sm text-slate-600">{fmtDay(date)} · {q.data.length} chuyến · đi khoảng {minutesText(duration)}</li>
-      {q.data.map((t) => (
+      <li className="text-sm text-slate-600">{fmtDay(date)} · {q.data.length} chuyến · {a.name} → {b.name}, đi khoảng {minutesText(b.offsetMinutes - a.offsetMinutes)}</li>
+      {q.data.map((t) => {
+        const on = clockPlus(t.departTime, a.offsetMinutes);
+        const off = clockPlus(t.departTime, b.offsetMinutes);
+        return (
         <li key={t.id}>
           <button type="button" disabled={t.free === 0} onClick={() => onPick(t.id)} className="card card-hover flex w-full items-center gap-4 p-4 text-left disabled:opacity-50 disabled:hover:translate-y-0">
-            <div>
-              <div className="text-2xl font-bold tracking-tight tabular-nums">{t.departTime} <span className="text-sm font-normal text-slate-500">→ {t.arriveTime}{t.arriveDate !== date ? " hôm sau" : ""}</span></div>
-              <div className="text-sm text-slate-600">{t.layout}</div>
+            <div className="min-w-0">
+              <div className="text-2xl font-bold tracking-tight tabular-nums">{on.time}{dayText(on.days) && <span className="text-sm font-normal text-slate-500">{dayText(on.days)}</span>} <span className="text-sm font-normal text-slate-500">→ {off.time}{dayText(off.days - on.days)}</span></div>
+              <div className="text-sm text-slate-600">{a.offsetMinutes ? <>Đón tại {a.name} · xe xuất bến {t.departTime}</> : <>Xuất bến {a.name}</>}</div>
+              <div className="text-sm text-slate-500">{t.layout}</div>
             </div>
             <div className="ml-auto text-right">
               <div className="text-lg font-bold text-brand-700">{money(t.price)}</div>
@@ -477,20 +621,21 @@ function TripResults({ slug, routeId, date, duration, onPick }: { slug: string; 
             </div>
           </button>
         </li>
-      ))}
+        );
+      })}
     </ul>
   );
 }
 
-function SeatStep({ slug, tripId, onBack }: { slug: string; tripId: number; onBack: () => void }) {
+function SeatStep({ slug, tripId, initialPickup, initialDropoff, onBack }: { slug: string; tripId: number; initialPickup: number | ""; initialDropoff: number | ""; onBack: () => void }) {
   const q = useQuery({ queryKey: ["pubSeats", tripId], queryFn: () => api.get<PublicSeats>(`/public/${slug}/trips/${tripId}`) });
   const nav = useNavigate();
   const [picked, setPicked] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [salutation, setSalutation] = useState<Salutation | null>(null);
   const [phone, setPhone] = useState("");
-  const [pickup, setPickup] = useState<number | "">("");
-  const [dropoff, setDropoff] = useState<number | "">("");
+  const [pickup, setPickup] = useState<number | "">(initialPickup);
+  const [dropoff, setDropoff] = useState<number | "">(initialDropoff);
   const [note, setNote] = useState("");
   const m = useMutation({
     mutationFn: () => api.post<PublicTicket>(`/public/${slug}/bookings`, { tripId, seats: picked, name, salutation, phone, pickupStopId: pickup || null, dropoffStopId: dropoff || null, note: note || null }),

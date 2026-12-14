@@ -3,6 +3,7 @@ import { findConflicts, weeklyClash } from "../src/lib/conflicts.js";
 import { tripMoney } from "../src/lib/pnl.js";
 import { buildSeats, cellsProblem, PRESETS } from "../src/lib/seats.js";
 import { addDays, atVn, isoWeekday, monthRange, vnDate, vnTime } from "../src/lib/time.js";
+import { imageInfo } from "../src/lib/image.js";
 import { failLimiter, normalizePhone, personName } from "../src/lib/util.js";
 
 describe("sơ đồ ghế", () => {
@@ -80,5 +81,22 @@ describe("khóa đăng nhập sai nhiều lần", () => {
     l.fail("a"); l.fail("a"); l.fail("a");
     expect(l.blocked("a")).toBe(true);
     expect(l.blocked("b")).toBe(false);
+  });
+});
+
+describe("đọc kích thước ảnh", () => {
+  it("JPEG (bỏ qua đoạn APP0), WebP lossy, lossless; file khác thì null", () => {
+    const app0 = [0xff, 0xe0, 0, 16, ...Buffer.from("JFIF\0"), 1, 1, 0, 0, 1, 0, 1, 0, 0];
+    const sof0 = [0xff, 0xc0, 0, 17, 8, 0x04, 0x38, 0x07, 0x80, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1];
+    expect(imageInfo(Buffer.from([0xff, 0xd8, ...app0, ...sof0, 0xff, 0xd9]))).toEqual({ mime: "image/jpeg", width: 1920, height: 1080 });
+
+    const riff = (kind: string, body: number[]) => Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBP" + kind), Buffer.alloc(4), Buffer.from(body), Buffer.alloc(8)]);
+    // VP8: 3 byte khung, 3 byte mã khởi đầu rồi rộng, cao 14 bit
+    expect(imageInfo(riff("VP8 ", [0, 0, 0, 0x9d, 0x01, 0x2a, 0x80, 0x07, 0x38, 0x04]))).toEqual({ mime: "image/webp", width: 1920, height: 1080 });
+    const v = (1919) | (1079 << 14);
+    expect(imageInfo(riff("VP8L", [0x2f, v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >>> 24) & 0xff]))).toEqual({ mime: "image/webp", width: 1920, height: 1080 });
+
+    expect(imageInfo(Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'></svg>"))).toBeNull();
+    expect(imageInfo(Buffer.from("GIF89a....................."))).toBeNull();
   });
 });

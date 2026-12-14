@@ -36,7 +36,31 @@ function Vehicles() {
     <>
       <div className="mb-3 flex justify-end">{can && <button type="button" className="btn-primary" onClick={() => setEdit("new")}><Icon name="plus" />Thêm xe</button>}</div>
       {q.data.length === 0 ? <Empty icon="bus">Chưa có xe. Tạo sơ đồ ghế trước, rồi thêm xe.</Empty> : (
-        <div className="card overflow-x-auto">
+        <>
+        {/* điện thoại: mỗi xe một thẻ */}
+        <ul className="space-y-2 md:hidden">
+          {q.data.map((v) => (
+            <li key={v.id}>
+              <button type="button" disabled={!can} onClick={() => setEdit(v)} className="card pressable block w-full p-3.5 text-left text-sm disabled:cursor-default">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-base font-semibold text-slate-900">{v.plate}</div>
+                    <div className="text-slate-500">{v.layoutName}</div>
+                  </div>
+                  <span className={`badge shrink-0 ${v.status === "ACTIVE" ? "bg-ok-50 text-ok-800" : v.status === "MAINTENANCE" ? "bg-accent-100 text-accent-800" : "bg-slate-100 text-slate-600"}`}>{VEHICLE_STATUS[v.status]}</span>
+                </div>
+                <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+                  <dt className="text-slate-500">Đăng kiểm</dt><dd>{doc(v, "Đăng kiểm", v.registrationExpiry)}</dd>
+                  <dt className="text-slate-500">Bảo hiểm</dt><dd>{doc(v, "Bảo hiểm", v.insuranceExpiry)}</dd>
+                  <dt className="text-slate-500">Phù hiệu</dt><dd>{doc(v, "Phù hiệu", v.badgeExpiry)}</dd>
+                  {v.odometer !== null && <><dt className="text-slate-500">Đã chạy</dt><dd className="tabular-nums">{v.odometer.toLocaleString("vi-VN")} km</dd></>}
+                </dl>
+                {v.note && <div className="mt-1.5 text-xs text-slate-500">{v.note}</div>}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="card hidden overflow-x-auto md:block">
           <table className="w-full min-w-[48rem] text-sm">
             <thead><tr><th className="th">Biển số</th><th className="th">Sơ đồ</th><th className="th">Trạng thái</th><th className="th">Đăng kiểm</th><th className="th">Bảo hiểm</th><th className="th">Phù hiệu</th><th className="th text-right">Km đã chạy</th></tr></thead>
             <tbody>
@@ -54,6 +78,7 @@ function Vehicles() {
             </tbody>
           </table>
         </div>
+        </>
       )}
       {edit && <VehicleModal v={edit === "new" ? null : edit} onClose={() => setEdit(null)} />}
     </>

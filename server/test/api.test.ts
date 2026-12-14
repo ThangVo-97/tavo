@@ -662,3 +662,49 @@ describe("thông báo", () => {
     expect((await request(app).get("/api/notifications")).status).toBe(401);
   });
 });
+
+describe("ảnh xe trên trang đặt vé", () => {
+  /** Phần đầu một file PNG đủ để đọc kích thước (máy chủ không giải mã ảnh). */
+  const png = (w: number, h: number) => {
+    const b = Buffer.alloc(64);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]).copy(b);
+    b.write("IHDR", 12, "ascii");
+    b.writeUInt32BE(w, 16);
+    b.writeUInt32BE(h, 20);
+    return b;
+  };
+  const up = (as: Awaited<ReturnType<typeof setup>>["as"], body: Buffer, type = "image/png") =>
+    as.post("/api/admin/settings/photos").set("Content-Type", type).send(body);
+
+  it("chủ xe thêm ảnh, đổi ảnh bìa, xóa; khách thấy ảnh trên trang đặt vé; chặn file không phải ảnh, ảnh nhỏ, nhà xe khác", async () => {
+    const { org, as } = await setup();
+    expect((await up(as, Buffer.from("<svg onload=alert(1)>"), "image/svg+xml")).status).toBe(400);
+    expect((await up(as, png(320, 200))).status).toBe(400);
+    const a = await up(as, png(1600, 900));
+    expect(a.status).toBe(201);
+    // Content-Type sai vẫn nhận theo nội dung file, trả đúng loại ảnh
+    const b = await up(as, png(1200, 800), "application/octet-stream");
+    expect(b.body.photos).toHaveLength(2);
+    const [p1, p2] = b.body.photos;
+    expect(p1).toMatchObject({ width: 1600, height: 900, url: `/api/public/${org.publicSlug}/photos/${p1.id}` });
+
+    expect((await as.post(`/api/admin/settings/photos/${p2.id}/cover`)).body.photos.map((p: { id: number }) => p.id)).toEqual([p2.id, p1.id]);
+    const info = await request(app).get(`/api/public/${org.publicSlug}`);
+    expect(info.body.photos.map((p: { id: number }) => p.id)).toEqual([p2.id, p1.id]);
+    const img = await request(app).get(p2.url);
+    expect(img.status).toBe(200);
+    expect(img.headers["content-type"]).toBe("image/png");
+    expect(img.headers["cache-control"]).toContain("immutable");
+
+    // nhà xe khác: không xóa, không xem ảnh qua slug của mình
+    const other = await setup();
+    expect((await other.as.delete(`/api/admin/settings/photos/${p1.id}`)).status).toBe(404);
+    expect((await request(app).get(`/api/public/${other.org.publicSlug}/photos/${p1.id}`)).status).toBe(404);
+    // phòng vé không có quyền cài đặt
+    const agent = await login((await makeUser(org.id, "AGENT")).phone);
+    expect((await up(agent, png(1600, 900))).status).toBe(403);
+
+    expect((await as.delete(`/api/admin/settings/photos/${p1.id}`)).body.photos).toHaveLength(1);
+    expect((await request(app).get(p1.url)).status).toBe(404);
+  });
+});

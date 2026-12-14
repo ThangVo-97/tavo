@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { api, chooseView } from "../../lib/api";
+import { useSearchParams } from "react-router-dom";
+import { api } from "../../lib/api";
 import { useLogout, useMe } from "../../lib/session";
 import { addDays, callName, fmtDay, fmtPhone, money, today } from "../../lib/format";
 import { Bubble } from "../../components/Bubble";
@@ -432,7 +432,6 @@ function HoldsTab({ onOpen }: { onOpen: (id: number) => void }) {
 function MeTab() {
   const me = useMe().data!;
   const logout = useLogout();
-  const nav = useNavigate();
   const row = "pressable flex w-full items-center gap-3 px-4 py-3.5 text-left text-sm text-slate-800";
   return (
     <div className="space-y-3">
@@ -445,7 +444,6 @@ function MeTab() {
         </div>
       </div>
       <div className="card divide-y divide-slate-100 overflow-hidden">
-        <button type="button" className={row} onClick={() => { chooseView("full"); nav("/"); }}><Icon name="home" className="size-5 text-slate-500" /><span className="flex-1">Dùng bản đầy đủ</span><Icon name="right" className="size-4 text-slate-400" /></button>
         <a href={`/book/${me.org.publicSlug}`} target="_blank" rel="noreferrer" className={row}><Icon name="route" className="size-5 text-slate-500" /><span className="flex-1">Trang đặt vé của khách</span><Icon name="right" className="size-4 text-slate-400" /></a>
       </div>
       <button type="button" className="btn-ghost w-full text-red-700" disabled={logout.isPending} onClick={() => logout.mutate()}><Icon name="logout" />Đăng xuất</button>

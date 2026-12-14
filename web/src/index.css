@@ -172,7 +172,7 @@
 .page-vt { view-transition-name: page; }
 
 /* menu điện thoại kiểu iOS: trang, menu, lớp tối cùng chạy theo biến --menu; đang vuốt thì bám ngón tay, không trễ */
-.menu-anim { transition: transform 0.55s var(--ease-ios), opacity 0.55s var(--ease-ios), border-radius 0.55s var(--ease-ios); }
+.menu-anim { transition: transform 0.3s var(--ease-out-soft), opacity 0.3s ease-out; }
 [data-dragging] .menu-anim { transition: none; }
 
 /* bong bóng sáng cho thanh tab app điện thoại (nền trắng) */
@@ -189,40 +189,126 @@
 
 /* ---------- trang giới thiệu, đặt vé của nhà xe (/book/:slug) ---------- */
 
-/* màu cho cảnh 3D (three.js đọc các biến này qua getComputedStyle, component không viết mã màu) */
-:root {
-  --scene-body: #f8fafc;
-  --scene-glass: #3b4a60;
-  --scene-trim: #1e293b;
-  --scene-tire: #111318;
-  --scene-rim: #cbd5e1;
-  --scene-headlight: #fff4dc;
-  --scene-taillight: #ef4444;
-  --scene-lamp: #ffd28a;
-  --scene-road: #1f2733;
-  --scene-line: #e2e8f0;
-  --scene-grain-light: rgb(255 255 255 / 0.05);
-  --scene-grain-dark: rgb(0 0 0 / 0.18);
-  --scene-ground: #0f172a;
-  --scene-fog: #0f172a;
-  --scene-sky: #94a3b8;
-  --scene-sun: #ffd9b8;
-  --scene-text: #0f172a;
-  --scene-sign: #05070b;
+/*
+ * Sân khấu 3D ở đầu trang: ảnh xe trong khung kính nghiêng, thẻ thông tin nổi ở các độ sâu khác nhau, mặt đường chạy bên dưới.
+ * JS đặt --px, --py (chuột -1..1), --sy (cuộn 0..1), --gx, --gy (vệt sáng theo chuột). Màn hẹp nghiêng ít hơn.
+ */
+.stage-wrap {
+  perspective: 1500px;
+  perspective-origin: 50% 35%;
+  animation: stage-fade 1s ease-out both;
+}
+@keyframes stage-fade { from { opacity: 0; } }
+.stage {
+  @apply relative;
+  --tilt-y: -9deg;
+  --tilt-x: 5deg;
+  transform-style: preserve-3d;
+  transform:
+    rotateX(calc(var(--tilt-x) - var(--py, 0) * 5deg + var(--sy, 0) * 16deg))
+    rotateY(calc(var(--tilt-y) + var(--px, 0) * 10deg + var(--sy, 0) * 14deg))
+    translateZ(calc(var(--sy, 0) * -160px));
+  transition: transform 0.7s var(--ease-out-soft);
+  animation: stage-in 1.8s var(--ease-out-soft) both, stage-bob 7s ease-in-out 1.8s infinite, stage-sway 14s ease-in-out 1.8s infinite;
+}
+@media (min-width: 1024px) { .stage { --tilt-y: -18deg; --tilt-x: 6deg; } }
+/* bay vào từ xa, xoay về (thuộc tính rotate/translate riêng nên không đè transform đang nghiêng theo chuột) */
+@keyframes stage-in { from { rotate: y -38deg; translate: 0 40px -320px; scale: 0.9; } to { rotate: y 0deg; translate: 0 0 0; scale: 1; } }
+@keyframes stage-bob { 50% { translate: 0 -10px 0; } }
+/* tự lia qua lại như máy quay quanh xe (cộng thêm vào góc nghiêng theo chuột) */
+@keyframes stage-sway { 0%, 100% { rotate: y 0deg; } 30% { rotate: y 7deg; } 70% { rotate: y -6deg; } }
+
+/* khung ảnh: viền kính, bóng sâu, phản chiếu xuống mặt đường */
+.stage-panel {
+  @apply relative overflow-hidden rounded-[28px] border border-white/15 bg-slate-900;
+  transform: translateZ(0);
+  box-shadow:
+    0 70px 120px -40px rgb(0 0 0 / 0.85),
+    0 30px 60px -30px rgb(226 87 43 / 0.35),
+    inset 0 1px 0 rgb(255 255 255 / 0.25);
+  -webkit-box-reflect: below 14px linear-gradient(transparent 72%, rgb(255 255 255 / 0.16));
+}
+.stage-panel img {
+  @apply size-full object-cover opacity-0;
+  object-position: 50% 72%;
+  filter: saturate(1.12) contrast(1.06);
+  /* ảnh trôi ngược chiều khung: như nhìn qua ô cửa kính */
+  transform: scale(1.12) translate3d(calc(var(--px, 0) * -14px), calc(var(--py, 0) * -10px + var(--sy, 0) * 30px), 0);
+  transition: opacity 1s ease-out, transform 0.7s var(--ease-out-soft);
+}
+.stage-panel img[data-loaded] { @apply opacity-100; animation: stage-dolly 12s ease-in-out infinite alternate; }
+/* máy quay từ từ tiến vào, lùi ra */
+@keyframes stage-dolly { from { scale: 1; } to { scale: 1.09; } }
+/* kính: vệt sáng theo chuột, viền trên sáng, đáy tối cho chiều sâu */
+.stage-glass {
+  @apply pointer-events-none absolute inset-0 rounded-[inherit];
+  background:
+    radial-gradient(520px circle at var(--gx, 30%) var(--gy, 10%), rgb(255 255 255 / 0.22), transparent 45%),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.08), transparent 30%, transparent 80%, rgb(2 6 23 / 0.25));
+  mix-blend-mode: screen;
+}
+.stage-sheen {
+  @apply pointer-events-none absolute inset-0;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 236 220 / 0.22) 45%, rgb(226 87 43 / 0.1) 50%, transparent 60%);
+  background-size: 250% 100%;
+  animation: hero-sheen 6s ease-in-out 2s infinite;
+  mix-blend-mode: screen;
+}
+@keyframes hero-sheen { from { background-position: 120% 0; } 55%, to { background-position: -40% 0; } }
+
+/* mặt đường dưới khung: hai vạch cam hai bên, vạch trắng giữa chạy về phía người xem */
+.stage-road {
+  @apply pointer-events-none absolute -inset-x-1/2 top-full h-[130%];
+  transform-origin: 50% 0;
+  transform: rotateX(84deg);
+  background:
+    linear-gradient(to right, transparent 21%, rgb(226 87 43 / 0.95) 21.4%, transparent 22.4%, transparent 77.6%, rgb(226 87 43 / 0.95) 78.6%, transparent 79%),
+    linear-gradient(to right, transparent 49.3%, rgb(255 255 255 / 0.85) 49.3% 50.7%, transparent 50.7%) 0 0 / 100% 90px,
+    radial-gradient(ellipse 60% 70% at 50% 0%, rgb(226 87 43 / 0.35), transparent 70%);
+  -webkit-mask-image: repeating-linear-gradient(to bottom, black 0 46px, transparent 46px 90px), radial-gradient(ellipse 55% 80% at 50% 0%, black 30%, transparent 75%);
+  -webkit-mask-composite: source-in;
+  mask-image: repeating-linear-gradient(to bottom, black 0 46px, transparent 46px 90px), radial-gradient(ellipse 55% 80% at 50% 0%, black 30%, transparent 75%);
+  mask-composite: intersect;
+  animation: road-run 0.6s linear infinite;
+}
+/* chạy vạch: dịch mặt nạ vạch đứt */
+@keyframes road-run { to { -webkit-mask-position: 0 90px, 0 0; mask-position: 0 90px, 0 0; } }
+/* vệt sáng tốc độ vụt qua phía sau khung ảnh: mỗi vệt một độ cao, độ dài, nhịp riêng */
+.stage-streaks { @apply pointer-events-none absolute -inset-x-[40%] inset-y-0; transform: translateZ(-90px); }
+.stage-streaks span {
+  @apply absolute left-0 h-0.5 rounded-full opacity-0;
+  width: var(--w, 30%);
+  top: var(--t, 50%);
+  background: linear-gradient(to right, transparent, rgb(255 255 255 / 0.9), rgb(226 87 43 / 0.9), transparent);
+  filter: blur(0.5px) drop-shadow(0 0 6px rgb(226 87 43 / 0.8));
+  animation: streak var(--s, 2.4s) cubic-bezier(0.5, 0, 0.75, 0) var(--d, 0s) infinite;
+}
+.stage-streaks span:nth-child(1) { --t: 18%; --w: 34%; --s: 2.2s; --d: 0.2s; }
+.stage-streaks span:nth-child(2) { --t: 42%; --w: 22%; --s: 3.1s; --d: 1.1s; }
+.stage-streaks span:nth-child(3) { --t: 63%; --w: 40%; --s: 2.6s; --d: 0.6s; }
+.stage-streaks span:nth-child(4) { --t: 81%; --w: 26%; --s: 3.6s; --d: 1.8s; }
+.stage-streaks span:nth-child(5) { --t: 30%; --w: 18%; --s: 4.2s; --d: 2.6s; }
+@keyframes streak {
+  0% { translate: 260% 0; opacity: 0; }
+  15% { opacity: 1; }
+  70% { opacity: 0.8; }
+  100% { translate: -120% 0; opacity: 0; }
 }
 
-/* mép cảnh 3D mờ dần vào nền: điện thoại mờ trên dưới, máy tính mờ thêm mép trái (chữ nằm bên trái) */
-.scene-mask {
-  -webkit-mask-image: linear-gradient(to bottom, transparent, black 14%, black 80%, transparent);
-  mask-image: linear-gradient(to bottom, transparent, black 14%, black 80%, transparent);
+/* quầng sáng dưới gầm khung */
+.stage-glow {
+  @apply pointer-events-none absolute inset-x-[8%] -bottom-10 h-20 rounded-[50%] bg-brand-500/40 blur-3xl;
+  transform: translateZ(-60px);
 }
-@media (min-width: 1024px) {
-  .scene-mask {
-    -webkit-mask-image: linear-gradient(to right, transparent, black 26%), linear-gradient(to bottom, transparent, black 12%, black 84%, transparent);
-    -webkit-mask-composite: source-in;
-    mask-image: linear-gradient(to right, transparent, black 26%), linear-gradient(to bottom, transparent, black 12%, black 84%, transparent);
-    mask-composite: intersect;
-  }
+
+/* dải ảnh đội xe: ảnh lệch khỏi giữa thì xoay ra sau, nhỏ lại (--k -1..1 đặt bằng JS) */
+/* ảnh giữa nằm đúng giữa màn hình: lề hai bên = nửa màn hình trừ nửa ảnh */
+.coverflow { @apply flex snap-x snap-mandatory gap-4 overflow-x-auto px-[12vw] pb-4 [scrollbar-width:none] sm:px-[25vw] lg:px-[calc(50%-21rem)]; perspective: 1400px; }
+.coverflow > li {
+  @apply w-[76vw] shrink-0 snap-center sm:w-[50vw] lg:w-[42rem];
+  transform: translateX(calc(var(--k, 0) * -14%)) rotateY(calc(var(--k, 0) * -30deg)) translateZ(calc(var(--a, 0) * -100px)) scale(calc(1 - var(--a, 0) * 0.06));
+  opacity: calc(1 - var(--a, 0) * 0.35);
+  transition: transform 0.25s ease-out, opacity 0.25s ease-out;
 }
 
 /* tấm kính trên nền tối */

@@ -126,6 +126,7 @@ model Organization {
   payouts   PartnerPayout[]
   parcels   Parcel[]
   notifications Notification[]
+  photos    OrgPhoto[]
 }
 
 /// Nhân viên nhà xe, kể cả tài xế và phụ xe. Đăng nhập bằng SĐT + mật khẩu.
@@ -532,4 +533,20 @@ model PushSubscription {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+/// Ảnh xe của nhà xe, hiện trên trang đặt vé. Ảnh đầu (position nhỏ nhất) là ảnh bìa.
+model OrgPhoto {
+  id        Int          @id @default(autoincrement())
+  orgId     Int
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  /// image/jpeg, image/png, image/webp
+  mime      String
+  data      Bytes
+  width     Int
+  height    Int
+  position  Int          @default(0)
+  createdAt DateTime     @default(now())
+
+  @@index([orgId, position])
 }
